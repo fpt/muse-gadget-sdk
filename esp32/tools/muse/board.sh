@@ -36,6 +36,11 @@
 # build-muse-<profile>-apps/.
 # MUSE_CJK=1 adds devices/sdkconfig.muse-cjk (Chinese, Japanese and Korean
 # captions) in build-muse-<profile>-cjk/.
+# MUSE_JA=1 adds devices/sdkconfig.muse-cjk-ja (Japanese-only captions in
+# Noto Sans JP) in build-muse-<profile>-ja/.
+# MUSE_TTS=1 adds devices/sdkconfig.muse-openai-tts (replies spoken by OpenAI's
+# Realtime API, its key from ~/.config/muse-gadgets/sdkconfig.openai_key) in
+# build-muse-<profile>-tts/.
 # MUSE_MIRROR=1 adds the cable mirror in build-muse-<profile>-mirror/.
 # mosaico (Espressif ESP-Mosaico, ESP32-S31) builds with ESP-IDF master
 # (IDF_EXPORT_S31) and Espressif's esp-mosaico-utils (MOSAICO_UTILS), and
@@ -184,6 +189,12 @@ fi
 if [ -n "${MUSE_CJK:-}" ]; then
     B=$B-cjk; defaults="$defaults;devices/sdkconfig.muse-cjk"
 fi
+if [ -n "${MUSE_JA:-}" ]; then
+    B=$B-ja; defaults="$defaults;devices/sdkconfig.muse-cjk-ja"
+fi
+if [ -n "${MUSE_TTS:-}" ]; then
+    B=$B-tts; defaults="$defaults;devices/sdkconfig.muse-openai-tts"; tts=1
+fi
 if [ -n "${MUSE_MIRROR:-}" ]; then
     B=$B-mirror; defaults="$defaults;devices/sdkconfig.muse-mirror"
 fi
@@ -258,6 +269,25 @@ if [ "$cmd" = build ]; then
     clean
     mkdir -p $B
     [ -n "$token_file" ] && { defaults="$defaults;$token_file"; echo ">> SDK token from $token_file"; }
+    # The OpenAI key's file (MUSE_OPENAI_KEY_FILE names another) holds
+    # OPENAI_API_KEY="sk-...": made into a fragment in the private build
+    # directory, and dropped from a kept sdkconfig when it changed.
+    if [ -n "${tts:-}" ]; then
+        key_file=${MUSE_OPENAI_KEY_FILE-$HOME/.config/muse-gadgets/sdkconfig.openai_key}
+        key_frag=$PWD/$B/openai_key.fragment
+        if [ -f "$key_file" ]; then
+            sed -nE 's/^(CONFIG_MUSE_)?OPENAI_API_KEY=/CONFIG_MUSE_OPENAI_API_KEY=/p' "$key_file" | head -1 > "$key_frag"
+            echo ">> OpenAI key from $key_file"
+        else
+            : > "$key_frag"
+            echo ">> no OpenAI key ($key_file): replies stay text" >&2
+        fi
+        defaults="$defaults;$key_frag"
+        kwant=$(grep -m1 '^CONFIG_MUSE_OPENAI_API_KEY=' "$key_frag" || echo 'CONFIG_MUSE_OPENAI_API_KEY=""')
+        if [ -f "$B/sdkconfig" ] && [ "$(grep -m1 '^CONFIG_MUSE_OPENAI_API_KEY=' "$B/sdkconfig")" != "$kwant" ]; then
+            grep -v '^CONFIG_MUSE_OPENAI_API_KEY=' "$B/sdkconfig" > "$B/sdkconfig.tmp" && mv "$B/sdkconfig.tmp" "$B/sdkconfig"
+        fi
+    fi
     # A build directory keeps the token it was configured with: drop one that
     # isn't the file's (with the "# default:" mark ESP-IDF writes above a
     # default), so a changed or removed file is what this build takes.
@@ -270,7 +300,7 @@ if [ "$cmd" = build ]; then
     # The log (and the lines printed from it) has any token masked.
     idf.py ${preview:-} -B $B -DIDF_TARGET=$target ${iris:-} -DSDKCONFIG=$B/sdkconfig \
         -DSDKCONFIG_DEFAULTS="$defaults" \
-        build 2>&1 | sed -E 's/mgst_[A-Za-z0-9_-]{6,}/mgst_<masked>/g' > "$log"; rc=${PIPESTATUS[0]}
+        build 2>&1 | sed -E -e 's/mgst_[A-Za-z0-9_-]{6,}/mgst_<masked>/g' -e 's/sk-[A-Za-z0-9_-]{6,}/sk-<masked>/g' > "$log"; rc=${PIPESTATUS[0]}
     [ $rc -eq 0 ] && [ -n "${iris:-}" ] && { mosaico_fits && mosaico_bundle || rc=1; }
     # BLE builds that take updates over BLE (MCUmgr SMP): the same image in an
     # MCUboot envelope, for the Muse app or tools/mg_ble_client.py dfu.

@@ -76,6 +76,7 @@ endif()
 
 set(GADGET_REQUIRES
     muse_wakeword   # empty unless MUSE_WAKEWORD_ENABLE (wake_word.c)
+    openai_tts      # empty unless MUSE_OPENAI_TTS (muse_glue.c)
     nvs_flash
     network_proxy
     muse_restart

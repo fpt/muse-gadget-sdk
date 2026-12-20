@@ -1,0 +1,33 @@
+menu "OpenAI text-to-speech"
+
+    config MUSE_OPENAI_TTS
+        bool "Speak Muse's replies through OpenAI's Realtime API"
+        depends on MUSE_ENABLED && SPIRAM
+        default n
+        help
+            Each reply's text goes to an OpenAI Realtime model over a
+            WebSocket with instructions to read it aloud, and the 24 kHz PCM
+            it streams back plays through the speaker, the captions following
+            it. Without a key, or when the request fails, replies stay
+            silent captions. Costs OpenAI audio output per reply.
+
+    config MUSE_OPENAI_API_KEY
+        string "OpenAI API key"
+        depends on MUSE_OPENAI_TTS
+        default ""
+        help
+            Set by tools/muse/board.sh from
+            ~/.config/muse-gadgets/sdkconfig.openai_key, never by hand in a
+            file in the repository. An image built with it holds the key.
+
+    config MUSE_OPENAI_TTS_MODEL
+        string "Realtime model"
+        depends on MUSE_OPENAI_TTS
+        default "gpt-realtime-2.1-mini"
+
+    config MUSE_OPENAI_TTS_VOICE
+        string "Voice"
+        depends on MUSE_OPENAI_TTS
+        default "shimmer"
+
+endmenu

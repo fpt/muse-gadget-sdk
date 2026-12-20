@@ -28,7 +28,7 @@
  *     muse_tts_set_provider(&my_tts);
  *
  * For each reply message, the session calls start() with its text. If start()
- * returns true, the session reads MP3 from read() as it arrives and plays it
+ * returns true, the session reads MP3 (or PCM: pcm_rate) from read() as it arrives and plays it
  * through the same decoder and speaker path as before, the captions following
  * the audio. If start() returns false, or the provider fails before any audio
  * arrives, that message is shown in silence as without a provider.
@@ -68,6 +68,11 @@ typedef struct {
     /* Drops the request in flight, if any. Called when a turn ends or is
      * interrupted; harmless when idle. */
     void (*cancel)(void);
+    /* 0 (the default): read() returns MP3. Otherwise read() returns raw
+     * 16-bit little-endian mono PCM at this rate in Hz (8000-48000), which
+     * the session resamples to the speaker's rate, as OpenAI's Realtime API
+     * sends it. */
+    int pcm_rate;
 } muse_tts_provider_t;
 
 /* Sets the provider (all four functions required), or NULL for text-only

@@ -57,3 +57,8 @@ CONFIG_BT_CONTROLLER_DISABLED=y
 CONFIG_BT_NIMBLE_TRANSPORT_UART=n
 CONFIG_ESP_HOSTED_ENABLE_BT_NIMBLE=y
 CONFIG_ESP_HOSTED_NIMBLE_HCI_VHCI=y
+
+# Hands-free turns (with the wake word): end after 1.5 s of quiet, not 700 ms.
+# The mic reads speech at arm's length around -45 dBFS, and a pause or a soft
+# syllable that long ended the turn mid-sentence.
+CONFIG_MUSE_WAKEWORD_END_SILENCE_MS=1500

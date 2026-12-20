@@ -330,7 +330,7 @@ static size_t fake_read(uint8_t *buf, size_t len) {
 }
 static muse_tts_state_t fake_state(void) { return tts_st; }
 static void fake_cancel(void) { tts_cancels++; }
-static const muse_tts_provider_t fake_tts = {fake_start, fake_read, fake_state, fake_cancel};
+static const muse_tts_provider_t fake_tts = {fake_start, fake_read, fake_state, fake_cancel, 0};
 static void tts_reset(const uint8_t *mp3, size_t len, muse_tts_state_t st, bool accepts) {
     tts_starts = tts_cancels = 0;
     tts_text[0] = '\0';

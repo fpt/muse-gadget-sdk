@@ -621,6 +621,17 @@ menu "Muse"
             rarer characters and Korean show as boxes. Takes about 910 KB of
             flash, against about 1.2 MB. E-paper boards draw Unifont only.
 
+    config MUSE_CJK_FONT_JA
+        bool "Draw CJK captions with Noto Sans JP, Japanese only"
+        depends on MUSE_CJK_FONT && !MUSE_CJK_FONT_NOTO && !MUSE_UI_FREEINK
+        default n
+        help
+            Anti-aliased Noto Sans JP Medium at 16 px in place of Unifont,
+            covering kana, CJK punctuation, fullwidth forms and the 2965
+            kanji of JIS X 0208 level 1. No other hanzi and no Hangul:
+            rarer kanji, Chinese and Korean show as boxes. Takes about
+            420 KB of flash (tools/muse/gen_cjk_ja_font.sh).
+
     config MUSE_LATIN_FONT
         bool "Show Vietnamese and other accented letters in captions"
         depends on MUSE_ENABLED && !MUSE_UI_FREEINK
