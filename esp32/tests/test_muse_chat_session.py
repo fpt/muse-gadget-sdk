@@ -71,6 +71,9 @@ class ChatSession(unittest.TestCase):
 #include "muse_options.h"
 #include "minimp3.h"
 #include "muse_chat_priv.h"
+/* Settings > Chat (muse_settings.h): the main chat, so bodies are as before. */
+#define MUSE_CHAT_SESSION_MAX 36
+__attribute__((unused)) static void muse_settings_chat_session(char *out, size_t n) { if (n) out[0] = 0; }
 #include "muse_state.h"
 #if CONFIG_MUSE_BOARD_SENSECAP_WATCHER || CONFIG_MUSE_LATEST_REPLY
 #include "muse_review.h"

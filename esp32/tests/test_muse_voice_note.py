@@ -351,6 +351,9 @@ class ChatVoiceNote(NoteRequestAssertions, unittest.TestCase):
 #include "host_compat.h"
 #include "minimp3.h"
 #include "muse_chat_priv.h"
+/* Settings > Chat (muse_settings.h): the main chat, so bodies are as before. */
+#define MUSE_CHAT_SESSION_MAX 36
+__attribute__((unused)) static void muse_settings_chat_session(char *out, size_t n) { if (n) out[0] = 0; }
 #define ESP_LOGI(...) ((void)0)
 /* Not assert(): the fakes must still check under -DNDEBUG. */
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); exit(3); } } while (0)
@@ -596,6 +599,9 @@ class ChatPhotoNote(unittest.TestCase):
 #include "host_compat.h"
 #include "minimp3.h"
 #include "muse_chat_priv.h"
+/* Settings > Chat (muse_settings.h): the main chat, so bodies are as before. */
+#define MUSE_CHAT_SESSION_MAX 36
+__attribute__((unused)) static void muse_settings_chat_session(char *out, size_t n) { if (n) out[0] = 0; }
 #define ESP_LOGI(...) ((void)0)
 #define ESP_LOGW(...) ((void)0)
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); exit(3); } } while (0)
@@ -767,6 +773,9 @@ class ChatPhotoAttach(unittest.TestCase):
 #include <cstring>
 #include "muse_chat.h"
 #include "muse_chat_priv.h"
+/* Settings > Chat (muse_settings.h): the main chat, so bodies are as before. */
+#define MUSE_CHAT_SESSION_MAX 36
+__attribute__((unused)) static void muse_settings_chat_session(char *out, size_t n) { if (n) out[0] = 0; }
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); exit(3); } } while (0)
 """ + cmds + ATTACH_MAIN.replace('{attach}', attach)
         (out / 'attach.cpp').write_text(code)

@@ -1296,7 +1296,17 @@ static bool resolve_vm(char *err, size_t err_cap)
 static bool open_subscription(void)
 {
     s_last_seq = s_last_row_seq = s_last_user_seq = 0;
-    s_conn.sub_id = open_stream(K_SUB, "POST", "/chat/subscribe", "application/json", "application/x-ndjson", "{}",
+    /* Settings > Chat's side chat, if one is chosen: its replies are the ones followed. */
+    char sid[MUSE_CHAT_SESSION_MAX + 1];
+    muse_settings_chat_session(sid, sizeof(sid));
+    char body[24 + MUSE_CHAT_SESSION_MAX];
+    if (sid[0]) {
+        snprintf(body, sizeof(body), "{\"session_id\":\"%s\"}", sid);
+        ESP_LOGI(TAG, "following side chat %s", sid);
+    } else {
+        strlcpy(body, "{}", sizeof(body));
+    }
+    s_conn.sub_id = open_stream(K_SUB, "POST", "/chat/subscribe", "application/json", "application/x-ndjson", body,
                                 true);
     return s_conn.sub_id != 0;
 }
@@ -1780,7 +1790,9 @@ static bool send_note_part(bool last)
 static bool open_note(void)
 {
     char head[MUSE_NOTE_HEAD_MAX];   /* names the node (muse_chat_priv.h) */
-    size_t head_len = muse_note_head(head, sizeof(head), muse_chat_node_id());
+    char sid[MUSE_CHAT_SESSION_MAX + 1];
+    muse_settings_chat_session(sid, sizeof(sid));
+    size_t head_len = muse_note_head_session(head, sizeof(head), muse_chat_node_id(), sid);
     if (!head_len) {
         return false;
     }
@@ -1960,6 +1972,11 @@ static void send_chat(const char *text, const char *modality, bool spoken, cJSON
     }
     if (spoken) {
         cJSON_AddStringToObject(body, "device", MUSE_CHAT_SPOKEN_DEVICE);
+    }
+    char sid[MUSE_CHAT_SESSION_MAX + 1];
+    muse_settings_chat_session(sid, sizeof(sid));
+    if (sid[0] && !cJSON_GetObjectItem(body, "session_id")) {
+        cJSON_AddStringToObject(body, "session_id", sid);   /* Settings > Chat's side chat */
     }
     char *json = cJSON_PrintUnformatted(body);
     cJSON_Delete(body);

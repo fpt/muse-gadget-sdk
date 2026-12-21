@@ -59,6 +59,8 @@ static struct {
     char host[MUSE_HOST_MAX + 1];
     char vm[MUSE_VM_MAX + 1];
     char token[MUSE_TOKEN_MAX + 1];
+    char chat_sid[MUSE_CHAT_SESSION_MAX + 1];   /* the side chat turns go to; "": the main chat */
+    char side_sid[MUSE_CHAT_SESSION_MAX + 1];   /* the last side chat, to switch back to */
 } s = {
     .volume = CONFIG_MUSE_DEFAULT_VOLUME,
     .speaker_on = true,
@@ -231,6 +233,8 @@ esp_err_t muse_settings_init(void)
         s.sleep_charged = b != 0;
     }
     load_u8("talk", &s.talk);
+    load_str("chat_sid", s.chat_sid, sizeof(s.chat_sid));
+    load_str("side_sid", s.side_sid, sizeof(s.side_sid));
     load_u8("rotation", &s.rotation);
     s.rotation &= 3;
     if (s.talk > MUSE_TALK_BUTTON) {
@@ -408,6 +412,56 @@ void muse_settings_set_talk_mode(muse_talk_mode_t mode)
     s.talk = mode <= MUSE_TALK_BUTTON ? mode : MUSE_TALK_BUTTON;
     save_u8("talk", s.talk);
     notify(MUSE_SETTING_TALK);
+}
+
+/* A session id as the Linux client takes one: letters, digits and dashes. */
+static bool session_id_ok(const char *id)
+{
+    size_t n = strlen(id);
+    if (n > MUSE_CHAT_SESSION_MAX) {
+        return false;
+    }
+    for (size_t i = 0; i < n; i++) {
+        char c = id[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void muse_settings_chat_session(char *out, size_t n)
+{
+    if (s_lock) {
+        LOCKED(strlcpy(out, s.chat_sid, n));
+    } else {
+        strlcpy(out, s.chat_sid, n);
+    }
+}
+
+void muse_settings_side_chat(char *out, size_t n)
+{
+    if (s_lock) {
+        LOCKED(strlcpy(out, s.side_sid, n));
+    } else {
+        strlcpy(out, s.side_sid, n);
+    }
+}
+
+bool muse_settings_set_chat_session(const char *id)
+{
+    if (!id || !session_id_ok(id)) {
+        return false;
+    }
+    LOCKED({
+        strlcpy(s.chat_sid, id, sizeof(s.chat_sid));
+        save_str("chat_sid", s.chat_sid);
+        if (id[0]) {
+            strlcpy(s.side_sid, id, sizeof(s.side_sid));
+            save_str("side_sid", s.side_sid);
+        }
+    });
+    return true;
 }
 
 void muse_settings_set_haptics(bool on)

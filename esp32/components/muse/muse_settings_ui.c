@@ -45,6 +45,9 @@
 #include "muse_board.h"
 #include "muse_touch.h"
 #include "muse_chat.h"
+#include "muse_chat_priv.h"   /* muse_chat_connect: Settings > Chat follows the chosen chat */
+#include "esp_log.h"
+#include "esp_random.h"
 #include "muse_icons.h"
 #include "muse_input.h"
 #include "muse_lang.h"
@@ -258,6 +261,7 @@ static lv_obj_t *s_weather, *s_weatherxm;
 static lv_obj_t *s_avatar, *s_avatar_source, *s_avatar_status, *s_home_avatar, *s_avatar_refresh;
 #endif
 static lv_obj_t *s_talk, *s_aboutp, *s_dev, *s_tests, *s_vib;
+static lv_obj_t *s_chatp, *s_home_chat;   /* Settings > Chat */
 static lv_obj_t *s_passp, *s_pass_lockp;                   /* Passcode and its Lock */
 static lv_obj_t *s_facep;                                   /* Watch face */
 static lv_obj_t *s_about_reset;
@@ -996,7 +1000,7 @@ static void drop(lv_obj_t *p)
     }
     forget_controls(p);   /* the bench's named controls never point into a freed page */
     lv_obj_t **const pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sleep, &s_battery, &s_power, &s_text,
-                                 &s_talk, &s_aboutp, &s_dev, &s_tests, &s_vib, &s_passp, &s_pass_lockp,
+                                 &s_talk, &s_chatp, &s_aboutp, &s_dev, &s_tests, &s_vib, &s_passp, &s_pass_lockp,
                                  &s_facep, &s_proxy,
 #if CONFIG_MUSE_WIFI_PORTAL
                                  &s_portal,
@@ -1026,7 +1030,7 @@ static void vib_leave(void);
 static void drop_all_but(lv_obj_t *keep)
 {
     lv_obj_t **const pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sleep, &s_battery, &s_power, &s_text,
-                                 &s_talk, &s_aboutp, &s_dev, &s_tests, &s_vib, &s_passp, &s_pass_lockp,
+                                 &s_talk, &s_chatp, &s_aboutp, &s_dev, &s_tests, &s_vib, &s_passp, &s_pass_lockp,
                                  &s_facep, &s_proxy,
 #if CONFIG_MUSE_WIFI_PORTAL
                                  &s_portal,
@@ -2625,6 +2629,73 @@ static void on_haptics_sw(lv_event_t *e)
     muse_settings_set_haptics(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
 }
 
+/* ---------- Chat (which Muse chat turns go to) ---------- */
+
+static lv_obj_t *s_chat_main, *s_chat_side, *s_chat_side_row;
+
+static void tick_chat(void)
+{
+    char sid[MUSE_CHAT_SESSION_MAX + 1], side[MUSE_CHAT_SESSION_MAX + 1];
+    muse_settings_chat_session(sid, sizeof(sid));
+    muse_settings_side_chat(side, sizeof(side));
+    set_text(s_chat_main, sid[0] ? "" : LV_SYMBOL_OK);
+    set_text(s_chat_side, sid[0] ? LV_SYMBOL_OK : "");
+    lv_obj_set_flag(s_chat_side_row, LV_OBJ_FLAG_HIDDEN, !side[0]);
+}
+
+/* Turns go to `id` ("" the main chat), and the session reconnects to follow its replies. */
+static void chat_choose(const char *id)
+{
+    char sid[MUSE_CHAT_SESSION_MAX + 1];
+    muse_settings_chat_session(sid, sizeof(sid));
+    if (strcmp(sid, id) && muse_settings_set_chat_session(id)) {
+        ESP_LOGI("muse_settings_ui", "chat: %s", id[0] ? id : "main");
+        muse_chat_connect();
+    }
+    tick_chat();
+}
+
+static void on_chat_main(lv_event_t *e)
+{
+    chat_choose("");
+}
+
+static void on_chat_side(lv_event_t *e)
+{
+    char side[MUSE_CHAT_SESSION_MAX + 1];
+    muse_settings_side_chat(side, sizeof(side));
+    if (side[0]) {
+        chat_choose(side);
+    }
+}
+
+/* A fresh side chat: a random (version 4) UUID, which Muse starts a chat for on its first turn. */
+static void on_chat_new(lv_event_t *e)
+{
+    uint8_t b[16];
+    esp_fill_random(b, sizeof(b));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    char id[MUSE_CHAT_SESSION_MAX + 1];
+    snprintf(id, sizeof(id), "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[0], b[1],
+             b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+    chat_choose(id);
+}
+
+static void build_chat_page(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_chatp = page(tile, "Chat", true, &list);
+    row(list, NULL, "Main chat", &s_chat_main, on_chat_main, NULL);
+    s_chat_side_row = row(list, NULL, "Side chat", &s_chat_side, on_chat_side, NULL);
+    lv_obj_set_style_text_color(s_chat_main, lv_color_hex(COLOR_ACCENT), 0);
+    lv_obj_set_style_text_color(s_chat_side, lv_color_hex(COLOR_ACCENT), 0);
+    row(list, LV_SYMBOL_PLUS, "New side chat", NULL, on_chat_new, NULL);
+    note(list, "Where your voice notes go. A side chat keeps them out of your main chat in the Muse app; "
+               "New side chat starts another.");
+    tick_chat();
+}
+
 static void build_talk_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -3846,6 +3917,7 @@ static const page_t SLEEP = { &s_sleep, build_sleep_page, NULL };
 static const page_t FACE = { &s_facep, build_face_page, NULL };
 static const page_t BATTERY = { &s_battery, build_battery_page, NULL };
 static const page_t TALK = { &s_talk, build_talk_page, NULL };
+static const page_t CHAT = { &s_chatp, build_chat_page, NULL };
 static const page_t ABOUT = { &s_aboutp, build_about_page, NULL };
 #if CONFIG_MUSE_BOARD_WXM_WG1200
 static const page_t WEATHER = { &s_weather, build_weather_page, NULL };
@@ -3932,6 +4004,7 @@ static void build_home(lv_obj_t *tile)
     if (muse_input_talk_choice()) {
         icon_row(list, MUSE_ICON_MIC, "Talk", &s_home_talk, on_nav, (void *)&TALK);
     }
+    row(list, LV_SYMBOL_LIST, "Chat", &s_home_chat, on_nav, (void *)&CHAT);
     icon_row(list, MUSE_ICON_BATTERY, "Battery", &s_home_battery, on_nav, (void *)&BATTERY);
     icon_row(list, MUSE_ICON_BLUETOOTH, "Bluetooth", &s_home_ble, on_nav, (void *)&BLE);
 #if !CONFIG_MUSE_GADGET_BLE_STANDALONE
@@ -4010,6 +4083,11 @@ static void tick_home(void)
     }
     if (s_home_pass_val) {
         set_text(s_home_pass_val, muse_passcode_on() ? "On" : "Off");
+    }
+    if (s_home_chat) {
+        char sid[MUSE_CHAT_SESSION_MAX + 1];
+        muse_settings_chat_session(sid, sizeof(sid));
+        set_text(s_home_chat, sid[0] ? "Side" : "Main");
     }
     if (s_home_talk) {
         static const char *const SHORT[] = { "Both", "Screen", "Button" };
@@ -4215,6 +4293,8 @@ void muse_settings_ui_tick(bool visible)
         tick_battery();
     } else if (s_current == s_talk) {
         tick_talk();
+    } else if (s_current == s_chatp) {
+        tick_chat();
     } else if (s_current == s_aboutp) {
         tick_about();
     } else if (s_current == s_dev) {
