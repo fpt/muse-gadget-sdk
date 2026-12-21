@@ -2669,17 +2669,15 @@ static void on_chat_side(lv_event_t *e)
     }
 }
 
-/* A fresh side chat: a random (version 4) UUID, which Muse starts a chat for on its first turn. */
+/* A fresh side chat, which Muse starts on its first turn. */
 static void on_chat_new(lv_event_t *e)
 {
-    uint8_t b[16];
-    esp_fill_random(b, sizeof(b));
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
     char id[MUSE_CHAT_SESSION_MAX + 1];
-    snprintf(id, sizeof(id), "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[0], b[1],
-             b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
-    chat_choose(id);
+    if (muse_settings_new_side_chat(id, sizeof(id))) {
+        ESP_LOGI("muse_settings_ui", "chat: %s", id);
+        muse_chat_connect();
+    }
+    tick_chat();
 }
 
 static void build_chat_page(lv_obj_t *tile)

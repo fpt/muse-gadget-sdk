@@ -3906,6 +3906,18 @@ static bool on_http_error(stream_t *s, const ApplicationResponseView &resp)
         close_stream(s);
         return open_subscription();
     }
+    if (s->kind == K_CHAT && resp.status == 404) {
+        char sid[MUSE_CHAT_SESSION_MAX + 1], fresh[MUSE_CHAT_SESSION_MAX + 1];
+        muse_settings_chat_session(sid, sizeof(sid));
+        if (sid[0] && muse_settings_new_side_chat(fresh, sizeof(fresh))) {
+            /* Muse makes a side chat for an id it hasn't seen, but refuses one
+             * that was deleted: the next turn (a saved note's resend too) goes
+             * to a fresh side chat. Its first message makes it, so the
+             * subscription follows the main chat until then. */
+            ESP_LOGW(TAG, "side chat %s refused (deleted?): turns go to a new side chat %s", sid, fresh);
+            strlcpy(s_side_missing, fresh, sizeof(s_side_missing));
+        }
+    }
     return stream_end(s, false);
 }
 
