@@ -18,4 +18,4 @@
 # board.sh adds the API key from ~/.config/muse-gadgets/sdkconfig.openai_key.
 CONFIG_MUSE_OPENAI_TTS=y
 CONFIG_MUSE_OPENAI_TTS_MODEL="gpt-realtime-2.1-mini"
-CONFIG_MUSE_OPENAI_TTS_VOICE="shimmer"
+CONFIG_MUSE_OPENAI_TTS_VOICE="coral"

@@ -28,6 +28,6 @@ menu "OpenAI text-to-speech"
     config MUSE_OPENAI_TTS_VOICE
         string "Voice"
         depends on MUSE_OPENAI_TTS
-        default "shimmer"
+        default "coral"
 
 endmenu

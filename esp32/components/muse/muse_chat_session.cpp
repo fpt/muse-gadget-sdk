@@ -314,6 +314,8 @@ struct msg_t {
     uint32_t pcm_start;      /* where its speech starts in the reply audio */
     uint32_t pcm_frames;     /* estimated duration, refined as MP3 completes */
     uint32_t pcm_end;        /* final queued cursor, including the caption hold */
+    int64_t last_us;         /* when visible text last streamed in */
+    size_t said;             /* caption bytes handed to the TTS provider so far (status_speak) */
 };
 
 struct resampler_t {
@@ -2478,6 +2480,7 @@ static void append_visible(msg_t &m, const char *text, size_t add)
         }
     }
     m.len += add;
+    m.last_us = now_us();
     size_t have = strlen(m.tail);
     if (add >= sizeof(m.tail) - 1) {
         memcpy(m.tail, text + add - (sizeof(m.tail) - 1), sizeof(m.tail) - 1);
@@ -2595,6 +2598,7 @@ static void forget_reply_text(int i)
 {
     msg_t &m = s_turn.msgs[i];
     m.len = 0;
+    m.said = 0;
     m.tail[0] = '\0';
     m.marker_prefix = 0;
     m.inside_marker = m.closing_bracket = false;
@@ -3400,10 +3404,16 @@ static bool tts_speak(int i)
 {
     const muse_tts_provider_t *tts = s_tts.load();
     const char *text = s_turn.texts ? s_turn.texts + i * TEXT_MAX : nullptr;
+    msg_t &m = s_turn.msgs[i];
     s_turn.spoken = false;
-    if (!tts || !text || !text[0] || !tts->start(text)) {
+    size_t full = text ? strlen(text) : 0;
+    if (m.said > full) {
+        m.said = 0;   /* its text changed under it: say it afresh */
+    }
+    if (!tts || !text || m.said >= full || !tts->start(text + m.said)) {
         return false;
     }
+    m.said = full;
     s_turn.msgs[i].pcm_frames = 0;
     s_turn.spoken = true;
     s_turn.silent = false;
@@ -3482,11 +3492,64 @@ static void tts_pump(void)
     }
 }
 
+/*
+ * A message Muse streams and then pauses on, before it's done, is usually a
+ * status line ("確認してるね", "Let me check") while the agent works; its
+ * final often empties it. With a TTS provider it's spoken once it has been
+ * still for STATUS_QUIET_US, so the wait isn't silent. If more of it comes
+ * after all, the rest is spoken once it's done (unsaid()).
+ */
+#define STATUS_QUIET_US (1200 * 1000LL)
+
+/* Done, kept, and with text the provider hasn't been given yet (status_speak spoke its start). */
+static bool unsaid(int i)
+{
+    const msg_t &m = s_turn.msgs[i];
+    return m.done && !m.emptied && !m.foreign && m.said && m.tts == TTS_FINISHED && s_turn.texts &&
+           strlen(s_turn.texts + i * TEXT_MAX) > m.said;
+}
+
+static void status_speak(void)
+{
+    if (s_turn.text || !s_tts.load() || !s_turn.texts || !s_turn.user_ids[0][0]) {
+        return;   /* typed, no provider, or not acknowledged (its messages may be another's) */
+    }
+#if CONFIG_MUSE_BOARD_WXM_WG1200
+    if (s_turn.ui_text) {
+        return;
+    }
+#endif
+    int64_t t = now_us();
+    for (int i = 0; i < s_turn.nmsgs; i++) {
+        const msg_t &o = s_turn.msgs[i];
+        if (o.tts == TTS_QUEUED || (o.done && o.tts == TTS_NONE && o.len)) {
+            return;   /* a finished message is waiting: it goes first */
+        }
+    }
+    for (int i = 0; i < s_turn.nmsgs; i++) {
+        msg_t &m = s_turn.msgs[i];
+        if (!m.done && !m.emptied && !m.foreign && m.tts == TTS_NONE && m.len && !m.said && !m.marker_prefix &&
+            !m.inside_marker && s_turn.texts[i * TEXT_MAX] && t - m.last_us > STATUS_QUIET_US) {
+            ESP_LOGI(TAG, "message %s paused before done: speaking it now", m.id);
+            m.tts = TTS_QUEUED;
+            return;
+        }
+    }
+}
+
 static void start_tts(void)
 {
     if (s_turn.tts_msg >= 0) {
         return;
     }
+    for (int i = 0; i < s_turn.nmsgs; i++) {
+        if (unsaid(i)) {
+            ESP_LOGI(TAG, "message %s went on after its start was spoken: speaking the rest", s_turn.msgs[i].id);
+            s_turn.msgs[i].tts = TTS_QUEUED;
+            break;
+        }
+    }
+    status_speak();
 #if CONFIG_MUSE_BOARD_WXM_WG1200
     if (s_turn.ui_text && !has_reply_text() && s_sent && s_turn.chat_us > 0) {
         /* The prompt's pages take turns until the reply starts: it's there to
@@ -3739,7 +3802,8 @@ static void check_turn(void)
         if (s_turn.msgs[i].foreign) {
             continue;
         }
-        if (!s_turn.msgs[i].done || s_turn.msgs[i].tts == TTS_QUEUED || s_turn.msgs[i].tts == TTS_ACTIVE) {
+        if (!s_turn.msgs[i].done || s_turn.msgs[i].tts == TTS_QUEUED || s_turn.msgs[i].tts == TTS_ACTIVE ||
+            unsaid(i)) {
             complete = false;
             break;
         }
