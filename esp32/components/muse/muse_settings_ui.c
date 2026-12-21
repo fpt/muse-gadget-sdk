@@ -2634,7 +2634,11 @@ static void on_haptics_sw(lv_event_t *e)
 
 #if CONFIG_MUSE_VOICE_SESSION   /* side chats are the session's: Link's chat (muse_chat_link.c) has none */
 
-static lv_obj_t *s_chat_main, *s_chat_side, *s_chat_side_row;
+static lv_obj_t *s_chat_main, *s_chat_side, *s_chat_side_row, *s_chat_note;
+
+#define CHAT_NOTE "Where your voice notes go. A side chat keeps them out of your main chat in the Muse app; " \
+                  "New side chat starts another."
+#define CHAT_TAG 4   /* the id's first characters, to tell one side chat from the next */
 
 static void tick_chat(void)
 {
@@ -2642,7 +2646,12 @@ static void tick_chat(void)
     muse_settings_chat_session(sid, sizeof(sid));
     muse_settings_side_chat(side, sizeof(side));
     set_text(s_chat_main, sid[0] ? "" : LV_SYMBOL_OK);
-    set_text(s_chat_side, sid[0] ? LV_SYMBOL_OK : "");
+    /* Which side chat: its tag, ticked when turns go there (a new one, or the
+     * session's own after Muse refused a deleted one, shows as a new tag). */
+    char value[CHAT_TAG + sizeof(" " LV_SYMBOL_OK)];
+    snprintf(value, sizeof(value), "%.*s%s", CHAT_TAG, side, sid[0] ? " " LV_SYMBOL_OK : "");
+    set_text(s_chat_side, value);
+    lv_obj_set_style_text_color(s_chat_side, lv_color_hex(sid[0] ? COLOR_ACCENT : COLOR_DIM), 0);
     lv_obj_set_flag(s_chat_side_row, LV_OBJ_FLAG_HIDDEN, !side[0]);
 }
 
@@ -2682,6 +2691,10 @@ static void on_chat_new(lv_event_t *e)
     if (muse_chat_new_side_chat(id, sizeof(id))) {
         ESP_LOGI("muse_settings_ui", "chat: %s", id);
         muse_chat_connect();
+        /* Nothing is sent yet: Muse makes the chat on its first message. */
+        char text[96];
+        snprintf(text, sizeof(text), "New side chat %.*s starts with your next note.", CHAT_TAG, id);
+        set_text(s_chat_note, text);
     }
     tick_chat();
 }
@@ -2693,10 +2706,8 @@ static void build_chat_page(lv_obj_t *tile)
     row(list, NULL, "Main chat", &s_chat_main, on_chat_main, NULL);
     s_chat_side_row = row(list, NULL, "Side chat", &s_chat_side, on_chat_side, NULL);
     lv_obj_set_style_text_color(s_chat_main, lv_color_hex(COLOR_ACCENT), 0);
-    lv_obj_set_style_text_color(s_chat_side, lv_color_hex(COLOR_ACCENT), 0);
     row(list, LV_SYMBOL_PLUS, "New side chat", NULL, on_chat_new, NULL);
-    note(list, "Where your voice notes go. A side chat keeps them out of your main chat in the Muse app; "
-               "New side chat starts another.");
+    s_chat_note = note(list, CHAT_NOTE);
     tick_chat();
 }
 #endif   /* CONFIG_MUSE_VOICE_SESSION */
