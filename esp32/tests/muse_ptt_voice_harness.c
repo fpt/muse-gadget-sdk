@@ -69,6 +69,7 @@ static uint32_t wanted_disables;
 bool muse_wakeword_turn_wanted(uint32_t disables) { return turn_wanted && disables==wanted_disables; }
 bool muse_wakeword_listening(void) { return false; }
 void muse_wakeword_set_playback(bool on) { (void)on; }
+void muse_wakeword_mute_echo(uint32_t chunks) { (void)chunks; }
 void muse_wakeword_set_ptt_turn(bool active) { (void)active; }
 const char *muse_wakeword_runner_kind(void) { return "fake"; }
 /* The recorder's backlog: scenario 95 hands over the chunks the voice task

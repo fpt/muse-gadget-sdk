@@ -396,6 +396,7 @@ static bool wake_note_wanted(void)
 static volatile bool s_monitor;
 static volatile float s_monitor_db = -100.0f;
 static volatile bool s_chirp;
+static volatile bool s_wake_chirp;   /* muse_voice_request_wake_chirp */
 static volatile bool s_loopback;
 static volatile bool s_mp3test;
 #if CONFIG_MUSE_SOUND_PLAY
@@ -1117,6 +1118,7 @@ static bool s_capture_failed;
  */
 static bool record(bool seeded, bool barge_in, size_t *held, char *why, size_t cap)
 {
+    s_wake_chirp = false;   /* speech came first: a chirp now would land on it */
 #if CONFIG_MUSE_WAKEWORD_ENABLE
     /* A hands-free turn takes the chunks this task already read past its
      * seed (the wake task trails it) before anything goes. If overload
@@ -3211,8 +3213,15 @@ static void voice_task(void *arg)
                 muse_state_wait_awake(s_waiting ? HELD_POLL_MS : REST_BACKSTOP_MS);
                 continue;
             }
-            if (s_chirp || s_mp3test || s_loopback) {
+            if (s_chirp || s_wake_chirp || s_mp3test || s_loopback) {
                 claim_audio(true);
+            }
+            if (s_wake_chirp) {
+                s_wake_chirp = false;
+                muse_audio_chirp(1);
+                /* What the mic heard of it, still in the DMA buffers and the
+                 * speaker's tail: 300 ms of chunks that aren't speech. */
+                muse_wakeword_mute_echo(300 / 20);
             }
             if (s_chirp) {
                 s_chirp = false;
@@ -3669,6 +3678,12 @@ float muse_voice_monitor_db(void)
 void muse_voice_request_chirp(void)
 {
     s_chirp = true;
+    muse_state_nudge();
+}
+
+void muse_voice_request_wake_chirp(void)
+{
+    s_wake_chirp = true;
     muse_state_nudge();
 }
 

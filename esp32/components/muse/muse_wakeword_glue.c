@@ -73,6 +73,9 @@ static muse_ww_chunk_t *s_hist_slots;
 static atomic_uint s_seed_end;
 static atomic_bool s_backlog_owed;
 static uint32_t s_last_seq;    /* wake task only: the chunk being ticked */
+static uint32_t s_tap_seq;            /* voice task only: the last chunk tapped */
+static _Atomic uint32_t s_echo_until; /* chunks before this hold a chirp's echo (muse_wakeword_mute_echo) */
+static _Atomic bool s_echo_set;
 static bool s_have_seq;        /* wake task only: s_last_seq is set */
 static muse_ww_ring_t s_pre;    /* wake task only: upload pre-roll */
 static int16_t *s_snap;         /* PRE_FRAMES, for muse_voice_seed_preroll */
@@ -155,6 +158,7 @@ void muse_wakeword_on_audio(const int16_t *pcm, size_t frames)
     /* Numbered and kept for the recorder first, so a chunk the full tap
      * drops still reaches a hands-free note. */
     const muse_ww_chunk_t *item = muse_ww_history_push(&s_hist, pcm);
+    s_tap_seq = item->seq;
     /* Whole items or nothing: a send into too little space would be
      * partial, so check first. Space only grows between the check and the
      * send (this is the only writer). On overload the newest chunk drops. */
@@ -163,6 +167,18 @@ void muse_wakeword_on_audio(const int16_t *pcm, size_t frames)
     } else {
         s_tap_drops += frames;
     }
+}
+
+void muse_wakeword_mute_echo(uint32_t chunks)
+{
+    atomic_store(&s_echo_until, s_tap_seq + 1 + chunks);
+    atomic_store(&s_echo_set, true);
+}
+
+/* Wake task: the chunk being ticked holds a chirp's echo. */
+static bool in_echo(void)
+{
+    return atomic_load(&s_echo_set) && (int32_t)(s_last_seq - atomic_load(&s_echo_until)) < 0;
 }
 
 void muse_wakeword_note_ptt(bool down)
@@ -262,6 +278,9 @@ static void tick(const muse_wakeword_input_t *in)
         s_arm_gen = atomic_load(&s_disables);
         muse_state_set_asleep(false);   /* like a talk press: the prompt must be seen */
         (void)muse_state_set_caption_owned("HEY MUSE HEARD - SPEAK NOW");   /* research never covers it */
+#if CONFIG_MUSE_WAKEWORD_ACK_CHIRP
+        muse_voice_request_wake_chirp();   /* the voice task plays it; its echo is muted (muse_wakeword_mute_echo) */
+#endif
     }
     if (act & MUSE_WW_ACTION_POST_PTT_DOWN) {
         /* The seed is the pre-roll through this chunk (at most 1 s). The
@@ -413,6 +432,13 @@ static muse_wakeword_input_t next_input(const int16_t *pcm)
         .enabled = s_applied_enabled,
     };
     in.event = ww_runner_feed(s_runner, pcm, MUSE_AUDIO_CHUNK);
+    if (in_echo()) {
+        /* The wake's chirp, heard back: not speech (a wake in it is kept). */
+        in.voiced = false;
+        if (in.event == WW_EVENT_SPEECH_START || in.event == WW_EVENT_SPEECH_END) {
+            in.event = WW_EVENT_NONE;
+        }
+    }
     return in;
 }
 

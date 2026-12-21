@@ -81,6 +81,10 @@ bool muse_wakeword_listening(void);
  * pre-roll is cleared, so Muse never triggers on its own voice. */
 void muse_wakeword_set_playback(bool on);
 
+/* Voice task only, after a chirp it played: the next `chunks` it taps hold
+ * the chirp's echo, so none of them counts as speech starting or going on. */
+void muse_wakeword_mute_echo(uint32_t chunks);
+
 /* A physical push-to-talk turn is recording: the runner is paused
  * so the speech being recorded cannot wake a second turn.
  * Ending it clears pre-roll and resets the runner, like
@@ -125,6 +129,7 @@ static inline bool muse_wakeword_enabled(void) { return false; }
 static inline bool muse_wakeword_turn_wanted(uint32_t disables) { (void)disables; return false; }
 static inline bool muse_wakeword_listening(void) { return false; }
 static inline void muse_wakeword_set_playback(bool on) { (void)on; }
+static inline void muse_wakeword_mute_echo(uint32_t chunks) { (void)chunks; }
 static inline void muse_wakeword_set_ptt_turn(bool active) { (void)active; }
 static inline void muse_wakeword_turn_ended(void) {}
 static inline const char *muse_wakeword_runner_kind(void) { return "off"; }

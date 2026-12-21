@@ -123,6 +123,15 @@ menu "Muse wake word"
         range 100 5000
         depends on MUSE_WAKEWORD_ENABLE
 
+    config MUSE_WAKEWORD_ACK_CHIRP
+        bool "Rising chirp when the wake word is heard"
+        default y
+        depends on MUSE_WAKEWORD_ENABLE
+        help
+            A short rising chirp (the done chirp's mirror) when "Hey Muse"
+            is heard, so you know to speak. The chirp's own echo never
+            counts as speech starting.
+
     config MUSE_WAKEWORD_MAX_CAPTURE_MS
         int "Longest hands-free turn (ms)"
         default 15000
