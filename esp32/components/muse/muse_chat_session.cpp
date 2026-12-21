@@ -1293,12 +1293,23 @@ static bool resolve_vm(char *err, size_t err_cap)
     return false;
 }
 
+/* Settings > Chat's side chat. Muse makes a side chat on its first message,
+ * and /chat/subscribe answers 404 for one it hasn't made yet: until the first
+ * turn's message is acknowledged the subscription follows the main chat
+ * (s_side_missing), so the connection stays up, then moves to the side chat. */
+static char s_sub_sid[MUSE_CHAT_SESSION_MAX + 1];       /* the side chat the subscription follows, "" the main */
+static char s_side_missing[MUSE_CHAT_SESSION_MAX + 1];  /* a side chat Muse answered 404 for this boot */
+
 static bool open_subscription(void)
 {
     s_last_seq = s_last_row_seq = s_last_user_seq = 0;
     /* Settings > Chat's side chat, if one is chosen: its replies are the ones followed. */
     char sid[MUSE_CHAT_SESSION_MAX + 1];
     muse_settings_chat_session(sid, sizeof(sid));
+    if (sid[0] && !strcmp(sid, s_side_missing)) {
+        sid[0] = '\0';   /* not made yet: the main chat until its first turn */
+    }
+    strlcpy(s_sub_sid, sid, sizeof(s_sub_sid));
     char body[24 + MUSE_CHAT_SESSION_MAX];
     if (sid[0]) {
         snprintf(body, sizeof(body), "{\"session_id\":\"%s\"}", sid);
@@ -3302,6 +3313,19 @@ static void on_chat_ack(stream_t *s)
     mark(M_ACK);
     ESP_LOGI(TAG, "chat/stream ack: user message %s", s_turn.user_ids[0]);
     cJSON_Delete(root);
+    if (s_side_missing[0] && s_turn.user_ids[0][0]) {
+        /* The turn's message made the side chat: follow it now, before its reply. */
+        char sid[MUSE_CHAT_SESSION_MAX + 1];
+        muse_settings_chat_session(sid, sizeof(sid));
+        if (!strcmp(sid, s_side_missing)) {
+            s_side_missing[0] = '\0';
+            send_reset(s_conn.sub_id);
+            if (!open_subscription()) {
+                disconnect("subscribe failed");
+                return;
+            }
+        }
+    }
     if (s_option_sending) {
         if (!s_turn.user_ids[0][0]) {
             muse_options_result(s_option_send->generation, MUSE_OPTIONS_UNCERTAIN, false,
@@ -3874,6 +3898,14 @@ static bool on_http_error(stream_t *s, const ApplicationResponseView &resp)
     memcpy(body, resp.body.data(), n);
     body[n] = '\0';
     ESP_LOGW(TAG, "stream %lld: HTTP %d %s", (long long)s->id, (int)resp.status, body);
+    if (s->kind == K_SUB && resp.status == 404 && s_sub_sid[0]) {
+        /* A side chat Muse hasn't made yet (its first message makes it): follow
+         * the main chat on this connection until a turn has gone to it. */
+        ESP_LOGI(TAG, "side chat %s not made yet: following the main chat until its first turn", s_sub_sid);
+        strlcpy(s_side_missing, s_sub_sid, sizeof(s_side_missing));
+        close_stream(s);
+        return open_subscription();
+    }
     return stream_end(s, false);
 }
 
