@@ -1322,6 +1322,28 @@ static bool open_subscription(void)
     return s_conn.sub_id != 0;
 }
 
+/* A turn's message was acknowledged: if it went to a side chat Muse hadn't made
+ * (s_side_missing), it made it, so the subscription moves there before the
+ * reply. False: the connection went (the new subscription couldn't open). */
+static bool follow_made_side_chat(void)
+{
+    if (!s_side_missing[0]) {
+        return true;
+    }
+    char sid[MUSE_CHAT_SESSION_MAX + 1];
+    muse_settings_chat_session(sid, sizeof(sid));
+    if (strcmp(sid, s_side_missing)) {
+        return true;
+    }
+    s_side_missing[0] = '\0';
+    send_reset(s_conn.sub_id);
+    if (!open_subscription()) {
+        disconnect("subscribe failed");
+        return false;
+    }
+    return true;
+}
+
 #if CONFIG_ESP_TLS_CLIENT_SESSION_TICKETS
 /* TLS session resumption for the voice session's WebSocket, as Link's own
  * (main/noise_control.cpp, CONFIG_ESP_TLS_CLIENT_SESSION_TICKETS): a
@@ -3313,18 +3335,8 @@ static void on_chat_ack(stream_t *s)
     mark(M_ACK);
     ESP_LOGI(TAG, "chat/stream ack: user message %s", s_turn.user_ids[0]);
     cJSON_Delete(root);
-    if (s_side_missing[0] && s_turn.user_ids[0][0]) {
-        /* The turn's message made the side chat: follow it now, before its reply. */
-        char sid[MUSE_CHAT_SESSION_MAX + 1];
-        muse_settings_chat_session(sid, sizeof(sid));
-        if (!strcmp(sid, s_side_missing)) {
-            s_side_missing[0] = '\0';
-            send_reset(s_conn.sub_id);
-            if (!open_subscription()) {
-                disconnect("subscribe failed");
-                return;
-            }
-        }
+    if (s_turn.user_ids[0][0] && !follow_made_side_chat()) {
+        return;
     }
     if (s_option_sending) {
         if (!s_turn.user_ids[0][0]) {
