@@ -213,8 +213,6 @@ void muse_settings_chat_session(char *out, size_t n);
 void muse_settings_side_chat(char *out, size_t n);
 /* "" for the main chat; an id is also kept as the side chat. False: not letters, digits and dashes, or too long. */
 bool muse_settings_set_chat_session(const char *id);
-/* Turns go to a fresh side chat (a random UUID; Muse makes it on its first message). Its id goes to out, if given. */
-bool muse_settings_new_side_chat(char *out, size_t n);
 /* The vibration motor's buzz at the talk threshold; a client's
  * haptics_enabled setting sets it too. Boards without a motor ignore it. */
 bool muse_settings_haptics(void);

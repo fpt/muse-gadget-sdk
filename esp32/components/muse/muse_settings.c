@@ -20,7 +20,6 @@
 #include <string.h>
 
 #include "esp_log.h"
-#include "esp_random.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "nvs.h"
@@ -462,24 +461,6 @@ bool muse_settings_set_chat_session(const char *id)
             save_str("side_sid", s.side_sid);
         }
     });
-    return true;
-}
-
-bool muse_settings_new_side_chat(char *out, size_t n)
-{
-    uint8_t b[16];
-    esp_fill_random(b, sizeof(b));
-    b[6] = (b[6] & 0x0f) | 0x40;   /* a version 4 (random) UUID */
-    b[8] = (b[8] & 0x3f) | 0x80;
-    char id[MUSE_CHAT_SESSION_MAX + 1];
-    snprintf(id, sizeof(id), "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[0], b[1],
-             b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
-    if (!muse_settings_set_chat_session(id)) {
-        return false;
-    }
-    if (out && n) {
-        strlcpy(out, id, n);
-    }
     return true;
 }
 

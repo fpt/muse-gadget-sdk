@@ -3909,7 +3909,7 @@ static bool on_http_error(stream_t *s, const ApplicationResponseView &resp)
     if (s->kind == K_CHAT && resp.status == 404) {
         char sid[MUSE_CHAT_SESSION_MAX + 1], fresh[MUSE_CHAT_SESSION_MAX + 1];
         muse_settings_chat_session(sid, sizeof(sid));
-        if (sid[0] && muse_settings_new_side_chat(fresh, sizeof(fresh))) {
+        if (sid[0] && muse_chat_new_side_chat(fresh, sizeof(fresh))) {
             /* Muse makes a side chat for an id it hasn't seen, but refuses one
              * that was deleted: the next turn (a saved note's resend too) goes
              * to a fresh side chat. Its first message makes it, so the
@@ -4948,6 +4948,24 @@ extern "C" void muse_chat_start(void)
             s.line = nullptr;
         }
     }
+}
+
+extern "C" bool muse_chat_new_side_chat(char *out, size_t n)
+{
+    uint8_t b[16];
+    esp_fill_random(b, sizeof(b));
+    b[6] = (b[6] & 0x0f) | 0x40;   /* a version 4 (random) UUID */
+    b[8] = (b[8] & 0x3f) | 0x80;
+    char id[MUSE_CHAT_SESSION_MAX + 1];
+    snprintf(id, sizeof(id), "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", b[0], b[1],
+             b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+    if (!muse_settings_set_chat_session(id)) {
+        return false;
+    }
+    if (out && n) {
+        strlcpy(out, id, n);
+    }
+    return true;
 }
 
 extern "C" void muse_chat_connect(void)
