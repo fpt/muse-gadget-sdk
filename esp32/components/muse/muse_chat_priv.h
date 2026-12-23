@@ -44,7 +44,8 @@ void muse_chat_report_vm(const char *vm_id);
 /* Asks the session task to (re)connect now. */
 void muse_chat_connect(void);
 /* Settings > Chat: turns go to a fresh side chat (a random UUID, which Muse
- * makes on its first message). Its id goes to out, if given. */
+ * makes on its first message). Its id goes to out, if given. The UI's: it
+ * stores the choice before it returns (muse_settings_set_chat_session). */
 bool muse_chat_new_side_chat(char *out, size_t n);
 /* Drops the connection and the cached VM credentials (settings changed). */
 void muse_chat_forget(void);

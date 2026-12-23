@@ -96,6 +96,12 @@ bool muse_settings_set_chat_session(const char *id) {
     return false;
 }
 
+bool muse_settings_replace_chat_session(const char *was, const char *id) {
+    (void)was;
+    (void)id;
+    return false;
+}
+
 // No VM of its own: Link's preferred one.
 void muse_settings_vm_id(char out[MUSE_VM_MAX + 1]) {
     out[0] = '\0';

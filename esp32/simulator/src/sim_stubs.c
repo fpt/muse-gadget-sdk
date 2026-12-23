@@ -46,7 +46,7 @@
 #include "muse_avatar.h"
 #include "network_proxy.h"
 #include "muse_settings.h"
-#include "muse_chat_priv.h"   /* muse_chat_connect, muse_chat_new_side_chat (Settings > Chat) */
+#include "muse_chat_priv.h"   /* muse_chat_new_side_chat (Settings > Chat) */
 #include "muse_subs.h"
 #include "muse_touch.h"
 #include "muse_voice.h"
@@ -156,7 +156,6 @@ bool muse_settings_set_chat_session(const char *id)
     if (id[0]) snprintf(s_side_sid, sizeof(s_side_sid), "%s", id);
     return true;
 }
-void muse_chat_connect(void) {}
 bool muse_chat_new_side_chat(char *out, size_t n)
 {
     static unsigned k;

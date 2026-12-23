@@ -169,7 +169,6 @@ void muse_settings_set_talk_mode(muse_talk_mode_t mode) { (void)mode; abort(); }
 void muse_settings_chat_session(char *out, size_t n) { if (n) out[0] = '\0'; }
 void muse_settings_side_chat(char *out, size_t n) { if (n) out[0] = '\0'; }
 bool muse_settings_set_chat_session(const char *id) { (void)id; abort(); }
-void muse_chat_connect(void) { abort(); }
 bool muse_chat_new_side_chat(char *out, size_t n) { (void)out; (void)n; abort(); }
 bool muse_settings_sleep_when_charged(void) { SWEEP_ONLY(); return true; }
 void muse_settings_set_sleep_when_charged(bool v) { (void)v; abort(); }
