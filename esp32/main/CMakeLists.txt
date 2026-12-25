@@ -76,6 +76,7 @@ endif()
 
 set(GADGET_REQUIRES
     muse_wakeword   # empty unless MUSE_WAKEWORD_ENABLE (wake_word.c)
+    muse_p4_tts     # empty unless MUSE_P4_TTS (muse_glue.c)
     nvs_flash
     network_proxy
     muse_restart

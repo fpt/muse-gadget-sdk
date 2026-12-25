@@ -58,8 +58,92 @@ Or directly:
 idf.py -B build-muse-waveshare-p4-lcd43 -DIDF_TARGET=esp32p4 -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-p4-lcd43" build
 ```
 
-The overlay targets P4 silicon v3.x and uses only the first 16 MB of the 32 MB flash. The silicon notes on
+The overlay targets P4 silicon v3.x and uses only the first 16 MB of the 32 MB flash, except with
+[offline speech](#offline-speech). The silicon notes on
 the [3.5's page](waveshare-p4-lcd35.md#build) apply here too.
+
+## Offline speech
+
+Muse's replies can be spoken on the chip, in English or Japanese, with no speech service, key or network:
+`components/muse_p4_tts` connects the registry component
+[`fpt/p4_tts`](https://components.espressif.com/components/fpt/p4_tts) to the hook in
+`components/muse/muse_tts.h`. It's off by default, and one language goes into a build:
+
+```sh
+export MUSE_P4TTS_EN=1                          # or: export MUSE_P4TTS_JA=1 MUSE_CJK=1
+tools/muse/board.sh build p4lcd43
+tools/muse/board.sh flash p4lcd43
+tools/muse/board.sh models p4lcd43              # the voice: once, or after changing the language
+```
+
+`MUSE_CJK=1` adds the font that Japanese captions need. Japanese has two voices in the same models, yamato and
+mio: `CONFIG_P4_TTS_JAPANESE_VOICE_MIO=y` in `devices/sdkconfig.muse-p4-tts-ja` chooses mio.
+
+| | English | Japanese |
+|---|---|---|
+| Overlay | [`sdkconfig.muse-p4-tts-en`](sdkconfig.muse-p4-tts-en) | [`sdkconfig.muse-p4-tts-ja`](sdkconfig.muse-p4-tts-ja) |
+| Partition table | [`partitions_muse_p4_tts_en.csv`](../partitions_muse_p4_tts_en.csv) | [`partitions_muse_p4_tts_ja.csv`](../partitions_muse_p4_tts_ja.csv) |
+| Models in flash | 11.6 MB | 15.7 MB |
+| PSRAM, at most | 10.5 MB | 18.3 MB |
+| One reply, measured on the board | 28.0 s of speech, made in 29.4 s | 16.8 s, made in 18.5 s |
+| Its first sound, after its text | 0.9 s | 3.7 s |
+| Its pauses waiting for speech, in all | 1.0 s | 2.8 s |
+| Internal RAM free, least seen | 15 KB, while connecting | 86 KB |
+
+Speech needs both cores, which it shares with the display, Wi-Fi and audio: beside them it's made at about the
+speed it's played, and long replies pause between phrases while the next one is made, the more so in Japanese.
+
+The voice loads after the display and audio are up. A reply before that, or on a board without the models or
+with too little free memory, shows as silent captions, as in a build without speech; the log (`muse_p4_tts`)
+says why. An update over the air doesn't change the partition table, so switch to a speech build over USB.
+
+### The voice's partitions
+
+`p4_tts` reads each language's models from two data partitions, which it finds by name. They're added to
+`partitions_muse.csv`'s; pairing, settings and installed apps keep their place in every table:
+
+| Language | Partition | Offset | Size | Holds |
+|---|---|---|---|---|
+| English | `lk_text` | `0xA30000` | 4 MB | Text to phonemes. Read in place, so it must lie in the first 16 MB |
+| English | `lk_7m` | `0x1000000` | 7.5 MB | The voice |
+| Japanese | `ch_tts` | `0x1000000` | 5 MB | The voices, yamato and mio |
+| Japanese | `ch_yomi` | `0x1500000` | 11 MB | Readings and accents |
+
+- **Japanese** only adds partitions, above 16 MB: what the board holds stays.
+- **English** puts `lk_text` where `files` was, so **the files saved on the board are lost**, on the way to
+  English and on the way back. `files` is then at `0xE30000`, with 1.8 MB, in place of `mg_queue`.
+- `lk_7m` and `ch_tts` share an address, so run `models` again after changing the language.
+- An unpair or a change of owner keeps the four partitions (`MUSE_KEEP_PARTITIONS` in
+  `components/muse/muse_owner_keys.h`), and an update over the air doesn't touch them.
+
+Another board needs an ESP32-P4 with room for the same partitions in its table, and for Japanese 32 MB of PSRAM.
+The component's [README](https://components.espressif.com/components/fpt/p4_tts) has its requirements.
+
+### Writing the voice
+
+`tools/muse/board.sh models p4lcd43 [port]` runs `p4_tts`'s own `models.py`, which the build leaves in
+`p4_tts_tools/` in its build directory. It needs [uv](https://docs.astral.sh/uv/) and a build of the same
+options, and it:
+
+1. takes the language and the partitions' addresses from the build;
+2. downloads that language's models from Hugging Face, pinned by revision and SHA-256, to `~/.cache/muse-p4-tts`
+   (`MUSE_P4TTS_MODELS` names another directory), and converts the Japanese ones to 8 bits;
+3. compares each partition with its model, and writes only those that differ. It writes nothing else.
+
+Writing took 5 to 7 minutes here. If the serial link drops, run it again: a finished partition is skipped.
+To check the board without writing:
+
+```sh
+B=$(tools/muse/board.sh dir p4lcd43)            # with the same MUSE_* options
+uv run "$B/p4_tts_tools/models.py" verify --build "$B" --port PORT --models ~/.cache/muse-p4-tts
+```
+
+### Licences
+
+The component is Apache-2.0 and includes MIT code. The models have their own terms: the English
+voice has conditions for commercial use and an audio watermark that must stay, and its text data (CC BY 4.0)
+requires the credit "Leokani G2P by Milliwatt Labs (milliwattlabs.com)". The Japanese models are Apache-2.0.
+Read the component's `NOTICE.md` before you share a device or an image that holds them.
 
 ## C6 coprocessor
 

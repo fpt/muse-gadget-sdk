@@ -1,0 +1,24 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Muse's replies spoken in Japanese on the chip (components/muse_p4_tts), for
+# the Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3, loaded after its own overlay:
+#   MUSE_P4TTS_JA=1 tools/muse/board.sh build|flash|models p4lcd43
+# models writes the voice, once. Captions need a CJK font (sdkconfig.muse-cjk).
+CONFIG_MUSE_P4_TTS=y
+CONFIG_P4_TTS_LANGUAGE_JAPANESE=y
+# The voice lies past the first 16 MB of the board's 32.
+CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="32MB"
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_muse_p4_tts_ja.csv"

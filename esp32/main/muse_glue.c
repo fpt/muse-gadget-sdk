@@ -76,6 +76,7 @@
 #include "muse_passcode.h"
 #include "muse_link.h"
 #include "muse_mem.h"
+#include "muse_p4_tts.h"   // used only with CONFIG_MUSE_P4_TTS
 #include "muse_settings.h"
 #include "muse_state.h"
 #if CONFIG_MUSE_REALTIME_VOICE
@@ -923,7 +924,13 @@ static void boot_task(void *arg) {
         MUSE_TASK_END();
     }
     load_creds();
+#if CONFIG_MUSE_P4_TTS
+    muse_p4_tts_register();   // before the session starts (muse_tts.h)
+#endif
     muse_app_run(muse_board_get());
+#if CONFIG_MUSE_P4_TTS
+    muse_p4_tts_load();
+#endif
 #if CONFIG_CAPABILITIES_REGISTRY
     // The battery as a device for apps, now the board is up. Here rather than
     // in muse_app_run(), so builds without apps keep muse_app.c as it was.

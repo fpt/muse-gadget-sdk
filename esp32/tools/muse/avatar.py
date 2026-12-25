@@ -531,6 +531,7 @@ def copy_tree(dest):
 # board.sh: test_profile_env_follows_board_sh runs board.sh's own code to check it.
 PROFILE_ENV = (("MUSE_VIDEO", "-video"), ("MUSE_CAMERA", "-camera"), ("MUSE_WAKEWORD", "-wakeword"),
                ("MUSE_CALLS", "-calls"), ("MUSE_AEC", "-aec"), ("MUSE_HID", "-hid"), ("MUSE_APPS", "-apps"), ("MUSE_CJK", "-cjk"),
+               ("MUSE_P4TTS_EN", "-p4tts-en"), ("MUSE_P4TTS_JA", "-p4tts-ja"),
                ("MUSE_MIRROR", "-mirror"), ("MUSE_AVATAR_RENDERING", "-avatar-rendering"), ("MUSE_BENCH", "-bench"),
                ("MUSE_POWER_TEST", "-power-test"))
 

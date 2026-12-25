@@ -44,6 +44,12 @@
 # MUSE_CJK=1 adds devices/sdkconfig.muse-cjk (Chinese, Japanese and Korean
 # captions) in build-muse-<profile>-cjk/.
 # MUSE_AVATAR_RENDERING=1 adds avatar sync and pixel rendering in its own build directory.
+# MUSE_P4TTS_EN=1 or MUSE_P4TTS_JA=1 adds devices/sdkconfig.muse-p4-tts-en or
+# -ja (p4lcd43 only: replies spoken on the chip, in English or Japanese) in
+# build-muse-<profile>-p4tts-en/ or -p4tts-ja/. After its build, `models` in
+# place of build writes the voice to the board, which only the first flash
+# needs. It takes uv, and keeps downloads in ~/.cache/muse-p4-tts
+# (MUSE_P4TTS_MODELS names another directory).
 # MUSE_MIRROR=1 adds the cable mirror in build-muse-<profile>-mirror/.
 # mosaico (Espressif ESP-Mosaico, ESP32-S31) builds with ESP-IDF master
 # (IDF_EXPORT_S31) and Espressif's esp-mosaico-utils (MOSAICO_UTILS), and
@@ -51,7 +57,7 @@
 # ESP-Iris System Update bundle, never esptool (devices/README.md).
 set -uo pipefail
 umask 077   # build outputs, logs and images hold the SDK token: private
-cmd=${1:?build|flash|dir}; board=${2:?k10|s3|s3-gadget|s3-video|s3n|s3-18|s3-216|s3-206|rlcd42|185b|185c|143c|143|146|lilygo175|tembed-cc1101|mosaico|mosaico-video|aipi|atk-box|atk-box2|box3|c6|c6-206|c6ble|watcher|watcher-gadget|watcher-video|sticks3|crowpanel-43|plus2|cardputer-adv|cardputer-v11|atoms3|stopwatch|stopwatch-video|triviapod|l2|xiao147|xiao-amoled-205|xiao-amoled-175|xiao-amoled-216|cores3|cores3lite|stackchan|core2|fnk0104b|jc3248w535|lcd7|lcd128|lcd349|spotpear|vn183|ai-passport|ostb-echoear-2st|echoear|esp-vocat-1.2|p4lcd35|p4lcd43|tab5|rorolee|lcd19|smartring-plus|s3lcd35|wg1200|opengnd-sku01}
+cmd=${1:?build|flash|models|dir}; board=${2:?k10|s3|s3-gadget|s3-video|s3n|s3-18|s3-216|s3-206|rlcd42|185b|185c|143c|143|146|lilygo175|tembed-cc1101|mosaico|mosaico-video|aipi|atk-box|atk-box2|box3|c6|c6-206|c6ble|watcher|watcher-gadget|watcher-video|sticks3|crowpanel-43|plus2|cardputer-adv|cardputer-v11|atoms3|stopwatch|stopwatch-video|triviapod|l2|xiao147|xiao-amoled-205|xiao-amoled-175|xiao-amoled-216|cores3|cores3lite|stackchan|core2|fnk0104b|jc3248w535|lcd7|lcd128|lcd349|spotpear|vn183|ai-passport|ostb-echoear-2st|echoear|esp-vocat-1.2|p4lcd35|p4lcd43|tab5|rorolee|lcd19|smartring-plus|s3lcd35|wg1200|opengnd-sku01}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 case $board in
     s3)      profile=waveshare-s3-175c;    target=esp32s3 ;;
@@ -210,6 +216,12 @@ fi
 if [ -n "${MUSE_CJK:-}" ]; then
     B=$B-cjk; defaults="$defaults;devices/sdkconfig.muse-cjk"
 fi
+if [ -n "${MUSE_P4TTS_EN:-}" ]; then
+    B=$B-p4tts-en; defaults="$defaults;devices/sdkconfig.muse-p4-tts-en"
+fi
+if [ -n "${MUSE_P4TTS_JA:-}" ]; then
+    B=$B-p4tts-ja; defaults="$defaults;devices/sdkconfig.muse-p4-tts-ja"
+fi
 if [ -n "${MUSE_MIRROR:-}" ]; then
     B=$B-mirror; defaults="$defaults;devices/sdkconfig.muse-mirror"
 fi
@@ -238,6 +250,19 @@ flog=$root/$B/muse_flash.log
 # dir: the build directory for these options, which tools/wg1200_dualboot.sh
 # signs and flashes from too.
 [ "$cmd" = dir ] && { echo "$root/$B"; exit 0; }
+if [ -n "${MUSE_P4TTS_EN:-}${MUSE_P4TTS_JA:-}" ]; then
+    [ "$board" = p4lcd43 ] || { echo "offline speech needs p4lcd43's 32 MB of flash, not $board" >&2; exit 2; }
+    [ -z "${MUSE_P4TTS_EN:-}" ] || [ -z "${MUSE_P4TTS_JA:-}" ] || { echo "one language per build: MUSE_P4TTS_EN or MUSE_P4TTS_JA" >&2; exit 2; }
+fi
+if [ "$cmd" = models ]; then
+    # fpt/p4_tts's own tool, which the build left here: it takes the language and
+    # the partitions from the build directory, and writes only what differs.
+    [ -n "${MUSE_P4TTS_EN:-}${MUSE_P4TTS_JA:-}" ] || { echo "models needs MUSE_P4TTS_EN=1 or MUSE_P4TTS_JA=1" >&2; exit 2; }
+    [ -f "$B/p4_tts_tools/models.py" ] || { echo "build it first: $B/p4_tts_tools/models.py is missing" >&2; exit 1; }
+    command -v uv >/dev/null 2>&1 || { echo "uv not found (https://docs.astral.sh/uv/)" >&2; exit 1; }
+    port=$(python "$root/tools/muse/ports.py" $board ${3:-}) || exit 1
+    exec uv run "$B/p4_tts_tools/models.py" flash --build "$B" --port "$port" --models "${MUSE_P4TTS_MODELS:-$HOME/.cache/muse-p4-tts}"
+fi
 [ -d "$root/$B" ] && chmod -R go= "$root/$B"   # one made before umask 077 (or by hand): private too
 # ESP-Mosaico: its Vibe Mode firmware installs an ESP-Iris System Update
 # bundle (the app and its partition table; never the bootloader or the
@@ -302,6 +327,10 @@ if [ "$cmd" = build ]; then
         -DSDKCONFIG_DEFAULTS="$defaults" \
         build 2>&1 | sed -E 's/mgst_[A-Za-z0-9_-]{6,}/mgst_<masked>/g' > "$log"; rc=${PIPESTATUS[0]}
     [ $rc -eq 0 ] && [ -n "${iris:-}" ] && { mosaico_fits && mosaico_bundle || rc=1; }
+    # Offline speech: keep the tool that writes the voice (models, above) past the clean.
+    if [ $rc -eq 0 ] && [ -d managed_components/fpt__p4_tts/tools ]; then
+        rm -rf "$B/p4_tts_tools" && cp -R managed_components/fpt__p4_tts/tools "$B/p4_tts_tools" || rc=1
+    fi
     # BLE builds that take updates over BLE (MCUmgr SMP): the same image in an
     # MCUboot envelope, for the Muse app or tools/mg_ble_client.py dfu.
     if [ $rc -eq 0 ] && grep -q '^CONFIG_MUSE_GADGET_BLE_SMP=y' $B/sdkconfig; then

@@ -527,6 +527,14 @@ jobs:
           - board: muse-m5stack-tab5
             target: esp32p4
             overlays: ";devices/sdkconfig.muse;devices/sdkconfig.muse-m5stack-tab5"
+          # Replies spoken on the chip (components/muse_p4_tts): each language is an
+          # engine and a partition table of its own.
+          - board: muse-waveshare-p4-lcd43-p4tts-en
+            target: esp32p4
+            overlays: ";devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-p4-lcd43;devices/sdkconfig.muse-p4-tts-en"
+          - board: muse-waveshare-p4-lcd43-p4tts-ja
+            target: esp32p4
+            overlays: ";devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-p4-lcd43;devices/sdkconfig.muse-cjk;devices/sdkconfig.muse-p4-tts-ja"
           BOARDS
           echo "matrix=$(cat /tmp/matrix.json)" >> "$GITHUB_OUTPUT"
           targets=$(jq -r '[.include[].boards[].target] | unique | join(",")' /tmp/matrix.json)

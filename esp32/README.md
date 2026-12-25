@@ -531,6 +531,11 @@ sleeps, so battery life is much shorter.
 [`components/muse_wakeword/README.md`](components/muse_wakeword/README.md)
 has the details and costs.
 
+Replies are text, shown as captions. On the Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3
+they can also be spoken on the chip itself, in English or Japanese: see
+[Offline speech](devices/waveshare-p4-lcd43.md#offline-speech). On any board, an
+app can add a speech service of its own (`components/muse/muse_tts.h`).
+
 Muse answers a voice note in text, so a wake-word note gets captions in
 silence. To have Muse answer aloud, add `MUSE_CALLS=1`
 (`MUSE_WAKEWORD=1 MUSE_CALLS=1 tools/muse/board.sh build|flash <board>`): the
@@ -924,3 +929,7 @@ others, see its `LICENSE`), `espressif/esp-nn` (Apache-2.0) and
 `esphome/esp-micro-speech-features`, TensorFlow Lite Micro's microfrontend
 (Apache-2.0; its kissfft files BSD-3-Clause); builds without the wake word
 don't fetch them.
+
+For opt-in offline speech it's `fpt/p4_tts` (Apache-2.0; its Leokani engine is
+MIT). The voices are downloaded separately and have terms of their own:
+[Offline speech](devices/waveshare-p4-lcd43.md#licences).
