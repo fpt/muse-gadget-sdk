@@ -1,0 +1,40 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Always defined, unlike MUSE_P4_TTS (a bool whose dependencies are unmet
+# isn't written to sdkconfig), so idf_component.yml's rule can read it.
+config MUSE_P4_TTS_DEP
+    string
+    default "y" if MUSE_P4_TTS
+    default "n"
+
+menu "Muse offline speech (ESP32-P4)"
+    depends on MUSE_ENABLED && IDF_TARGET_ESP32P4 && SPIRAM
+
+    config MUSE_P4_TTS
+        bool "Speak Muse's replies on the chip"
+        default n
+        help
+            Speaks each reply with the fpt/p4_tts component's neural voice, on
+            the chip: no service, key or network, and the reply's text goes
+            nowhere. English or Japanese, one per build: p4_tts's own option
+            under "p4_tts: text to speech". Takes 10 to 18 MB of PSRAM, and
+            models in flash partitions of their own, written once over USB
+            (tools/muse/board.sh models). Without them, replies stay silent
+            captions.
+
+            Set by devices/sdkconfig.muse-p4-tts-en and -ja, which also set the
+            partition table.
+
+endmenu

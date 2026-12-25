@@ -33,7 +33,8 @@
  * following the audio. If start() returns false, or the provider fails before
  * any audio arrives, that message is shown in silence as without a provider.
  *
- * The provider talks to whatever service it likes (the SDK ships none). Every
+ * The provider talks to whatever service it likes (the SDK ships one, which
+ * needs no service: components/muse_p4_tts, for the ESP32-P4). Every
  * call is made on the session's task and must not block: fetch on your own
  * task and hand the bytes over through a buffer. One request is active at a
  * time; start() or cancel() invalidates the one before, whose remaining bytes
