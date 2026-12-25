@@ -28,10 +28,10 @@
  *     muse_tts_set_provider(&my_tts);
  *
  * For each reply message, the session calls start() with its text. If start()
- * returns true, the session reads MP3 from read() as it arrives and plays it
- * through the same decoder and speaker path as before, the captions following
- * the audio. If start() returns false, or the provider fails before any audio
- * arrives, that message is shown in silence as without a provider.
+ * returns true, the session reads MP3 (or PCM, see pcm_rate) from read() as it
+ * arrives and plays it through the same speaker path as before, the captions
+ * following the audio. If start() returns false, or the provider fails before
+ * any audio arrives, that message is shown in silence as without a provider.
  *
  * The provider talks to whatever service it likes (the SDK ships none). Every
  * call is made on the session's task and must not block: fetch on your own
@@ -52,7 +52,7 @@ extern "C" {
 typedef enum {
     MUSE_TTS_IDLE,     /* nothing started, or cancelled */
     MUSE_TTS_RUNNING,  /* fetching: read what has arrived */
-    MUSE_TTS_DONE,     /* the whole MP3 has arrived: read the rest */
+    MUSE_TTS_DONE,     /* all the audio has arrived: read the rest */
     MUSE_TTS_FAILED,   /* the request failed: what was read is all there is */
 } muse_tts_state_t;
 
@@ -60,7 +60,7 @@ typedef struct {
     /* Starts speaking `text` (UTF-8, NUL-terminated; copy it, it doesn't
      * outlive the call). False to show this message in silence instead. */
     bool (*start)(const char *text);
-    /* Copies up to `len` bytes of MP3 that have arrived; 0 if none yet. */
+    /* Copies up to `len` bytes of audio that have arrived; 0 if none yet. */
     size_t (*read)(uint8_t *buf, size_t len);
     /* The current request's state. The session reads it before draining with
      * read(), so once it says DONE or FAILED, a read of 0 means the end. */
@@ -68,6 +68,10 @@ typedef struct {
     /* Drops the request in flight, if any. Called when a turn ends or is
      * interrupted; harmless when idle. */
     void (*cancel)(void);
+    /* 0 (the default): read() returns MP3. Otherwise it returns raw 16-bit
+     * little-endian mono PCM at this rate in Hz (8000-48000), which the
+     * session resamples to the speaker's. */
+    int pcm_rate;
 } muse_tts_provider_t;
 
 /* Sets the provider (all four functions required), or NULL for text-only
