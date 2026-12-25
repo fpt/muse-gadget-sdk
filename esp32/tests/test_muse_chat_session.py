@@ -51,6 +51,11 @@ class ChatSession(unittest.TestCase):
         # The muse_tts.h hook (provider, tts_speak, tts_pump) and start_tts.
         tts = source.index('/* ---- Speaking replies (muse_tts.h)')
         start_tts = source[tts:source.index('\n}\n', source.index('static void start_tts(void)')) + 3]
+        # A provider's PCM (pcm_rate) to the speaker, through the real resampler.
+        resampler = source[source.index('static void resampler_init('):
+                           source.index('\n}\n', source.index('static size_t resample(')) + 3]
+        play_pcm = source.index('static size_t play_pcm(')
+        play_pcm = source[play_pcm:source.index('\n}\n', play_pcm) + 3]
         # The voice task's caption lookup, with the playback-cursor helpers it uses.
         lookup = source[source.index('/* Both caption paging and the rim follow'):source.index('static uint32_t reply_frames(')]
         frames = source.index('static uint32_t reply_frames(')
@@ -104,7 +109,7 @@ static char last_caption[EV_TEXT];
 static int done_events;
 static int64_t clock_us = 12345;
 static char done_text[EV_TEXT], console_type[32], console_fields[128];
-enum mark_t { M_TEXT, M_DONE, M_SENT, M_MP3 };
+enum mark_t { M_TEXT, M_DONE, M_SENT, M_MP3, M_AUDIO };
 static void mark(mark_t) {}
 static int mp3_inits;   /* tts_speak() resets the decoder for each spoken message */
 extern "C" void mp3dec_init(mp3dec_t *dec) { memset(dec, 0, sizeof(*dec)); mp3_inits++; }
@@ -153,7 +158,22 @@ static bool ensure_connected() { return true; }
 /* Settings > Chat: the main chat, so bodies are as before (its side chats: test_muse_side_chat.py). */
 static bool turn_chat() { return true; }
 bool muse_chat_configured() { return true; }
-static void resampler_init(resampler_t *, int, int) {}
+''' + resampler + r'''
+/* The speaker's stream: keeps what it's sent, with room for spk_room bytes more. */
+static int16_t spk[MIC_RATE];
+static size_t spk_n, spk_room;
+static int s_out;
+static size_t xStreamBufferSpacesAvailable(int) { return spk_room; }
+static size_t xStreamBufferSend(int, const void *data, size_t n, int) {
+    assert(n <= spk_room && spk_n * 2 + n <= sizeof(spk));
+    memcpy(spk + spk_n, data, n);
+    spk_n += n / 2;
+    spk_room -= n;
+    return n;
+}
+static std::atomic<uint32_t> s_gen{0};
+static int16_t s_pcm_buf[MINIMP3_MAX_SAMPLES_PER_FRAME], s_pcm16_buf[MINIMP3_MAX_SAMPLES_PER_FRAME + 8];
+static int16_t *s_pcm = s_pcm_buf, *s_pcm16 = s_pcm16_buf;
 static void on_dictation_end(bool) {}
 static void log_marks() {}
 #if CONFIG_MUSE_BOARD_SENSECAP_WATCHER || CONFIG_MUSE_LATEST_REPLY
@@ -187,7 +207,7 @@ static void *fail_one_malloc(size_t n) {
 static void disconnect(const char *) { disconnects++; }
 static bool open_note(void) { note_opens++; return true; }   /* the voice note's request (test_muse_voice_note.py) */
 static bool send_reset(int64_t) { return true; }
-''' + done + reset + handlers + start_tts + lookup + check + chat + begin_turn + r'''
+''' + done + reset + handlers + start_tts + play_pcm + lookup + check + chat + begin_turn + r'''
 static void begin(bool typed = false) {
     clock_us = 12345;
     assert(turn_start(s_turn.gen + 1, typed));
@@ -330,7 +350,7 @@ static size_t fake_read(uint8_t *buf, size_t len) {
 }
 static muse_tts_state_t fake_state(void) { return tts_st; }
 static void fake_cancel(void) { tts_cancels++; }
-static const muse_tts_provider_t fake_tts = {fake_start, fake_read, fake_state, fake_cancel};
+static const muse_tts_provider_t fake_tts = {fake_start, fake_read, fake_state, fake_cancel, 0};
 static void tts_reset(const uint8_t *mp3, size_t len, muse_tts_state_t st, bool accepts) {
     tts_starts = tts_cancels = 0;
     tts_text[0] = '\0';
@@ -392,6 +412,63 @@ static void provider_declines_or_fails() {
     tts_st = MUSE_TTS_FAILED;
     tts_pump();
     assert(!s_turn.silent && s_turn.mp3_ended && s_turn.mp3_len == sizeof(part));
+    muse_tts_set_provider(nullptr);
+    s_turn.texts = nullptr;
+}
+static void provider_speaks_pcm() {
+    /* pcm_rate: raw samples, resampled to the speaker's rate and never given to the MP3 decoder's framing. */
+    for (int rate : {8000, 16000, 24000, 48000}) {
+        muse_tts_provider_t pcm_tts = fake_tts;
+        pcm_tts.pcm_rate = rate;
+        muse_tts_set_provider(&pcm_tts);
+        static int16_t ramp[4800];   /* 100 ms at 48 kHz */
+        size_t n = rate / 10;
+        for (size_t i = 0; i < n; i++) ramp[i] = (int16_t)(i * 16000 / rate);   /* 1 a speaker sample */
+        tts_reset(reinterpret_cast<const uint8_t *>(ramp), n * 2, MUSE_TTS_RUNNING, true);
+        voice_reply({"Hello there"});
+        start_tts();
+        assert(s_turn.spoken && s_turn.tts_pcm_rate == rate && s_turn.kbps == rate * 16 / 1000);
+        /* An odd number of bytes so far: the split sample waits for its other half. */
+        fake_mp3_len = 1001;
+        tts_pump();
+        spk_n = 0;
+        s_gen = s_turn.gen;
+        uint32_t before = s_turn.pcm_out;
+        spk_room = 100;   /* the speaker is full: nothing is taken */
+        assert(play_pcm(rate) == 0 && !spk_n);
+        spk_room = sizeof(spk);
+        assert(play_pcm(rate) == 1000);
+        s_turn.mp3[0] = s_turn.mp3[1000];
+        s_turn.mp3_len = 1;
+        fake_mp3_len = n * 2;
+        tts_st = MUSE_TTS_DONE;
+        tts_pump();
+        assert(s_turn.mp3_ended);
+        assert(play_pcm(rate) == n * 2 - 1000);
+        assert(spk_n >= 1599 && spk_n <= 1601 && s_turn.pcm_out - before == spk_n);
+        for (size_t i = 2; i < spk_n; i++) assert(abs(spk[i] - spk[i - 1] - 1) <= 1);   /* no jump at the joins */
+        /* A stray last byte can't hold up the end of the message. */
+        s_turn.mp3_len = 1;
+        assert(play_pcm(rate) == 1);
+        /* An interrupted turn's samples aren't played. */
+        s_gen = s_turn.gen + 1;
+        s_turn.mp3_len = 200;
+        size_t had = spk_n;
+        assert(play_pcm(rate) == 200 && spk_n == had);
+        s_gen = s_turn.gen;
+        tts_cancel();
+        assert(!s_turn.tts_pcm_rate);
+    }
+    /* A rate it can't resample is refused. */
+    for (int rate : {-1, 7999, 48001}) {
+        muse_tts_provider_t bad = fake_tts;
+        bad.pcm_rate = rate;
+        muse_tts_set_provider(&bad);
+        tts_reset(nullptr, 0, MUSE_TTS_RUNNING, true);
+        voice_reply({"Short reply"});
+        start_tts();
+        assert(tts_starts == 0 && s_turn.silent);
+    }
     muse_tts_set_provider(nullptr);
     s_turn.texts = nullptr;
 }
@@ -2338,6 +2415,7 @@ int main(int argc, char **argv) {
     case 202: provider_must_be_whole(); break;
     case 203: retracted_reply_stops_the_provider(); break;
     case 204: typed_turn_is_never_spoken(); break;
+    case 205: provider_speaks_pcm(); break;
     case 6: capped_voice(false); break;
     case 7: capped_voice(true); break;
     case 8: completed_voice(); break;
@@ -2645,6 +2723,10 @@ int main(int argc, char **argv) {
 
     def test_a_typed_turns_reply_is_never_spoken(self):
         self.run_case(204)
+
+    def test_tts_provider_may_hand_over_pcm(self):
+        self.run_case(205)
+        self.run_case(205, asan=True)
 
     def test_busy_voice_without_messages_fails_at_cap(self):
         self.run_case(6)

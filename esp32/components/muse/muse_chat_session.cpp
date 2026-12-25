@@ -385,6 +385,7 @@ struct turn_t {
     resampler_t down;
     int kbps;
     int down_rate;
+    int tts_pcm_rate;        /* the provider's PCM rate for this message, 0 for MP3 (muse_tts.h) */
     bool detached;           /* the reply is slow: a notice is said, the turn ends, the reply starts another */
     bool incoming;           /* plays a reply to a request that outlived its turn */
 #if CONFIG_MUSE_PHOTO_NOTES
@@ -3435,6 +3436,10 @@ extern "C" void muse_tts_set_provider(const muse_tts_provider_t *provider)
         ESP_LOGE(TAG, "TTS provider is missing a function: replies stay text");
         provider = nullptr;
     }
+    if (provider && provider->pcm_rate && (provider->pcm_rate < 8000 || provider->pcm_rate > 48000)) {
+        ESP_LOGE(TAG, "TTS provider's PCM rate %d isn't 8000-48000 Hz: replies stay text", provider->pcm_rate);
+        provider = nullptr;
+    }
     s_tts.store(provider);
 }
 
@@ -3455,7 +3460,17 @@ static bool tts_speak(int i)
     s_turn.mp3_ended = false;
     s_turn.kbps = 0;
     s_turn.down_rate = 0;
+    s_turn.tts_pcm_rate = 0;
     mp3dec_init(&s_turn.dec);
+    if (tts->pcm_rate) {
+        /* Raw PCM: decode() resamples it as it is. kbps makes its end-of-message
+         * estimate hold for PCM as for MP3. */
+        s_turn.tts_pcm_rate = tts->pcm_rate;
+        s_turn.down_rate = tts->pcm_rate;
+        s_turn.kbps = tts->pcm_rate * 16 / 1000;
+        resampler_init(&s_turn.down, tts->pcm_rate, MIC_RATE);
+        ESP_LOGI(TAG, "reply audio: %d Hz PCM from the TTS provider", tts->pcm_rate);
+    }
     return true;
 }
 
@@ -3467,6 +3482,7 @@ static void tts_cancel(void)
         tts->cancel();
     }
     s_turn.spoken = false;
+    s_turn.tts_pcm_rate = 0;
 }
 
 /* Speaker off (or not spoken): message i is shown in silence, paced to the
@@ -3647,6 +3663,37 @@ static void pace_silently(void)
     }
 }
 
+/* A provider's raw PCM (muse_tts.h pcm_rate) from s_turn.mp3 to the speaker:
+ * whole samples, in chunks whose resampled output fits s_pcm16 and the
+ * speaker's free space. Returns the bytes used. */
+static size_t play_pcm(int rate)
+{
+    size_t chunk = MINIMP3_MAX_SAMPLES_PER_FRAME / 2;
+    if (rate < MIC_RATE) {
+        chunk = chunk * rate / MIC_RATE;
+    }
+    size_t off = 0;
+    while (s_turn.mp3_len - off >= sizeof(int16_t) &&
+           xStreamBufferSpacesAvailable(s_out) >= (MINIMP3_MAX_SAMPLES_PER_FRAME / 2 + 8) * sizeof(int16_t)) {
+        size_t samples = (s_turn.mp3_len - off) / sizeof(int16_t);
+        if (samples > chunk) {
+            samples = chunk;
+        }
+        memcpy(s_pcm, s_turn.mp3 + off, samples * sizeof(int16_t));   /* s_turn.mp3 + off may be odd */
+        off += samples * sizeof(int16_t);
+        size_t n = resample(&s_turn.down, s_pcm, samples, s_pcm16);
+        if (s_turn.gen == s_gen.load()) {
+            mark(M_AUDIO);
+            xStreamBufferSend(s_out, s_pcm16, n * sizeof(int16_t), 0);
+        }
+        s_turn.pcm_out += n;
+    }
+    if (s_turn.mp3_ended && s_turn.mp3_len - off < sizeof(int16_t)) {
+        off = s_turn.mp3_len;   /* a stray odd byte */
+    }
+    return off;
+}
+
 /* Decodes buffered MP3 while the reply buffer has room. */
 static void decode(void)
 {
@@ -3667,7 +3714,11 @@ static void decode(void)
      */
     size_t hold = s_turn.mp3_ended ? 0 : MP3_HOLD;
     size_t off = 0;
-    while (s_turn.mp3_len - off > hold &&
+    int pcm_rate = s_turn.spoken ? s_turn.tts_pcm_rate : 0;
+    if (pcm_rate) {
+        off = play_pcm(pcm_rate);
+    }
+    while (!pcm_rate && s_turn.mp3_len - off > hold &&
            xStreamBufferSpacesAvailable(s_out) >= (MINIMP3_MAX_SAMPLES_PER_FRAME / 2 + 8) * sizeof(int16_t)) {
         mp3dec_frame_info_t info;
         int samples = mp3dec_decode_frame(&s_turn.dec, s_turn.mp3 + off, s_turn.mp3_len - off, s_pcm, &info);
