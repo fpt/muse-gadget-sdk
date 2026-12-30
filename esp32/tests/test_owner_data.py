@@ -102,6 +102,14 @@ def store_marks() -> str:
 
 
 class OwnerDataWipe(unittest.TestCase):
+    def test_the_running_slots_state_is_read_before_a_wipe_can_start(self) -> None:
+        """ESP-IDF maps otadata to read it; an erase meanwhile crashes a P4 that runs from PSRAM."""
+        run = (ROOT / "main/app.c").read_text().split("void app_run(void) {")[1]
+        self.assertNotIn("esp_ota_get_state_partition(", run)
+        read = run.index("ota_image_pending()")
+        self.assertLess(read, run.index("resume_owner_reset_at_boot()"))
+        self.assertLess(read, run.index("owner_data_resume();"))
+
     def test_every_build_wipes_the_last_owners_partitions(self) -> None:
         cc = shlex.split(os.environ.get("CC", "cc"))
         if not cc or shutil.which(cc[0]) is None:

@@ -85,16 +85,12 @@ class LinkEndpointLifecycleTest(unittest.TestCase):
 #define ESP_LOGW(...) ((void)0)
 #define ESP_LOGE(...) ((void)0)
 #define ESP_OK 0
-#define ESP_OTA_IMG_PENDING_VERIFY 1
-#define esp_ota_get_running_partition() NULL
-#define esp_ota_get_state_partition(p, s) ((void)(p), (void)(s), -1)
+#define ota_pending false
 #define esp_ota_mark_app_valid_cancel_rollback() ESP_OK
 #define ota_installed_by_vibe_mode() false
 #define ota_verify_forget() ((void)0)
 #define ESP_LOGI(...) ((void)0)
 #define xTaskCreate(...) ((void)0)
-typedef int esp_partition_t;
-typedef int esp_ota_img_states_t;
 static atomic_bool s_ota_pending_verify;
 static bool commit_pending_image_on_this_stack(const char *why) { (void)why; return true; }   /* test_setup_ota_round.py */
 static char stored[5][256];

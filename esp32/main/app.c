@@ -7415,6 +7415,13 @@ static void __attribute__((noreturn)) run_safe_bluetooth_only(void) {
 }
 #endif
 
+// Whether the running image still has to prove itself: just installed, not marked valid yet.
+static bool ota_image_pending(void) {
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    esp_ota_img_states_t state;
+    return running && esp_ota_get_state_partition(running, &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
 void app_run(void) {
 #if CONFIG_MUSE_BOARD_WXM_WG1200
     wxm_boot_guard_init();
@@ -7440,6 +7447,9 @@ void app_run(void) {
         abort();
     }
 
+    // Read before a wipe of the last owner's partitions can start: ESP-IDF maps otadata to read it, and an image that
+    // runs from PSRAM (the P4's) doesn't hold a mapped read off an erase, which crashes it.
+    const bool ota_pending = ota_image_pending();
     config_store_init();
     // Finish the owner's durable reset before anything can cache credentials or
     // start radios (and before a re-provisioning journal could restore what it
@@ -7592,10 +7602,7 @@ void app_run(void) {
     // the build and the flash layout). Every other PENDING_VERIFY image
     // a Wi-Fi OTA installed is checked; a Bluetooth update's (MCUmgr SMP) is
     // kept at SMP's own mark and never rolled back here.
-    const esp_partition_t *running = esp_ota_get_running_partition();
-    esp_ota_img_states_t ota_state;
-    if (running && esp_ota_get_state_partition(running, &ota_state) == ESP_OK
-        && ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
+    if (ota_pending) {
         if (!ota_installed_by_vibe_mode()) {
 #if CONFIG_MUSE_GADGET_BLE_SMP
             // An image a Wi-Fi OTA didn't record came from a Bluetooth update

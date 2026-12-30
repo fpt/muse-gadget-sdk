@@ -561,6 +561,8 @@ int main(void) {
         app = (ROOT / "main/app.c").read_text()
         start = app.index("    // Arm OTA rollback verification.")
         block = app[start : app.index("    xTaskCreate(ota_verify_task", start)]
+        helper = app.index("static bool ota_image_pending(void) {")
+        pending = app[helper : app.index("\n}\n", helper) + 3]
         with tempfile.TemporaryDirectory() as name:
             tmp = Path(name)
             (tmp / "sdkconfig.h").write_text("")
@@ -587,9 +589,11 @@ esp_err_t esp_ota_get_state_partition(const esp_partition_t *p, esp_ota_img_stat
 esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) { marked++; return ESP_OK; }
 static bool ota_installed_by_vibe_mode(void) { return vibe_mode; }
 static void ota_verify_forget(void) { forgotten++; }
+""" + pending + """
 static void arm(esp_ota_img_states_t st, bool vibe) {
     state = st; vibe_mode = vibe;
     s_ota_pending_verify = false; marked = forgotten = 0;
+    const bool ota_pending = ota_image_pending();
 """ + block + """
 }
 int main(void) {
@@ -613,6 +617,8 @@ int main(void) {
         app = (ROOT / "main/app.c").read_text()
         start = app.index("    // Arm OTA rollback verification.")
         block = app[start : app.index("    xTaskCreate(ota_verify_task", start)]
+        helper = app.index("static bool ota_image_pending(void) {")
+        pending = app[helper : app.index("\n}\n", helper) + 3]
         with tempfile.TemporaryDirectory() as name:
             tmp = Path(name)
             (tmp / "sdkconfig.h").write_text("#define CONFIG_MUSE_GADGET_BLE_SMP 1\n")
@@ -641,9 +647,11 @@ esp_err_t esp_ota_mark_app_valid_cancel_rollback(void) { marked++; return ESP_OK
 static bool ota_installed_by_vibe_mode(void) { return vibe_mode; }
 static bool ota_verify_recorded_for_running(void) { return recorded; }
 static void ota_verify_forget(void) { forgotten++; }
+""" + pending + """
 static void arm(esp_ota_img_states_t st, bool rec) {
     state = st; recorded = rec; vibe_mode = false;
     s_ota_pending_verify = false; marked = forgotten = 0;
+    const bool ota_pending = ota_image_pending();
 """ + block + """
 }
 int main(void) {
