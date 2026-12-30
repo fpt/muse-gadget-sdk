@@ -64,7 +64,7 @@ typedef void *TaskHandle_t;
 BaseType_t xTaskCreate(TaskFunction_t fn, const char *name, uint32_t stack, void *arg, UBaseType_t prio, TaskHandle_t *out);
 void vTaskDelete(TaskHandle_t task);
 """,
-    # What muse_p4_tts.c uses of fpt/p4_tts 0.2.0's p4_tts.h.
+    # What muse_p4_tts.c uses of fpt/p4_tts 0.2.2's p4_tts.h.
     "p4_tts.h": """#pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -87,7 +87,7 @@ void p4_tts_stats(p4_tts_stats_t *out);
 """,
 }
 
-# What fpt/p4_tts 0.2.0 needs: each partition's bytes (its README.md).
+# What fpt/p4_tts 0.2.2 needs: each partition's bytes (its README.md).
 MODELS = {"en": {"lk_text": 4158116, "lk_7m": 7406356}, "ja": {"ch_tts": 4869584, "ch_yomi": 10824720}}
 
 
@@ -133,12 +133,9 @@ class Tables(unittest.TestCase):
                 for label, size in models.items():
                     self.assertEqual(parts[label][0], "data")
                     self.assertGreaterEqual(parts[label][3], size + 16, label)
-                # A gadget reflashed over USB keeps its settings, both app slots and installed apps.
-                for label in muse.keys() - {"files", "mg_queue"}:
-                    self.assertEqual(parts[label], muse[label])
-        ja, en = table("partitions_muse_p4_tts_ja.csv"), table("partitions_muse_p4_tts_en.csv")
-        self.assertEqual({k: v for k, v in ja.items() if k not in MODELS["ja"]}, muse)
-        self.assertLessEqual(en["lk_text"][2] + en["lk_text"][3], 16 * MB)   # read in place: mapped below 16 MB only
+                # The rest is partitions_muse.csv's: a gadget reflashed over USB, either way, keeps what it holds,
+                # and an owner change finds the owner's files where they were.
+                self.assertEqual({k: v for k, v in parts.items() if k not in models}, muse)
 
     def test_an_owner_change_keeps_the_voices(self):
         header = (ROOT / "components/muse/muse_owner_keys.h").read_text()
@@ -149,6 +146,16 @@ class Tables(unittest.TestCase):
 
 
 class Builds(unittest.TestCase):
+    def test_p4_tts_is_pinned_exact(self):
+        # dependencies.lock isn't committed, and board.sh models runs a tool of its.
+        self.assertRegex((ROOT / "components/muse_p4_tts/idf_component.yml").read_text(),
+                         r'fpt/p4_tts:\n    version: "==\d+\.\d+\.\d+"\n')
+
+    def test_speech_needs_the_voice_session_and_both_cores(self):
+        depends = re.search(r"^    depends on (.*)$", (ROOT / "components/muse_p4_tts/Kconfig").read_text(), re.M)[1]
+        self.assertEqual(set(depends.split(" && ")),
+                         {"MUSE_VOICE_SESSION", "IDF_TARGET_ESP32P4", "SPIRAM", "!FREERTOS_UNICORE"})
+
     def test_overlays_choose_a_language_and_its_table(self):
         for language, option in (("en", "ENGLISH"), ("ja", "JAPANESE")):
             text = (ROOT / f"devices/sdkconfig.muse-p4-tts-{language}").read_text()

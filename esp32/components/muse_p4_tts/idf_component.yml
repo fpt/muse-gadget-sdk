@@ -14,8 +14,9 @@
 
 dependencies:
   # Only in builds with offline speech on (Kconfig). A voice that
-  # doesn't fit fails to load, and gives its memory back.
+  # doesn't fit fails to load, and gives its memory back. Pinned exact:
+  # dependencies.lock isn't committed, and board.sh models runs its tool.
   fpt/p4_tts:
-    version: "~0.2.0"
+    version: "==0.2.2"
     rules:
       - if: "$CONFIG{MUSE_P4_TTS_DEP} == \"y\""

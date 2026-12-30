@@ -20,7 +20,8 @@ config MUSE_P4_TTS_DEP
     default "n"
 
 menu "Muse offline speech (ESP32-P4)"
-    depends on MUSE_ENABLED && IDF_TARGET_ESP32P4 && SPIRAM
+    # The voice session is what speaks, and p4_tts needs both cores.
+    depends on MUSE_VOICE_SESSION && IDF_TARGET_ESP32P4 && SPIRAM && !FREERTOS_UNICORE
 
     config MUSE_P4_TTS
         bool "Speak Muse's replies on the chip"
@@ -29,7 +30,7 @@ menu "Muse offline speech (ESP32-P4)"
             Speaks each reply with the fpt/p4_tts component's neural voice, on
             the chip: no service, key or network, and the reply's text goes
             nowhere. English or Japanese, one per build: p4_tts's own option
-            under "p4_tts: text to speech". Takes 10 to 18 MB of PSRAM, and
+            under "p4_tts: text to speech". Takes 14 to 18 MB of PSRAM, and
             models in flash partitions of their own, written once over USB
             (tools/muse/board.sh models). Without them, replies stay silent
             captions.

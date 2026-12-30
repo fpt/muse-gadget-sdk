@@ -14,10 +14,8 @@
 
 # Name,    Type, SubType, Offset,   Size,    Flags
 # partitions_muse.csv with the English voice of components/muse_p4_tts, for
-# 32 MB of flash. fpt/p4_tts finds its partitions by name. It reads lk_text in
-# place, which works in the first 16 MB only, so lk_text takes files' room
-# there, and files the smaller room of mg_queue, which only musegadgets BLE
-# audio uses. lk_7m is copied to PSRAM. tools/muse/board.sh models writes both.
+# 32 MB of flash. fpt/p4_tts finds its partitions by name and copies them to
+# PSRAM. tools/muse/board.sh models writes them.
 
 nvs,       data, nvs,     0x11000,  0xC000,
 otadata,   data, ota,     0x1D000,  0x2000,
@@ -27,6 +25,7 @@ ota_1,     app,  ota_1,   0x420000, 4M,
 prod_data, data, 0x40,    0x820000, 0x1000,
 prod_bak,  data, 0x41,    0x821000, 0x1000,
 apps,      data, littlefs, 0x830000, 2M,
-lk_text,   data, 0x61,    0xA30000, 4M,
-files,     data, littlefs, 0xE30000, 0x1D0000,
+files,     data, littlefs, 0xA30000, 4M,
+mg_queue,  data, 0x4D,    0xE30000, 0x1D0000,
 lk_7m,     data, 0x60,    0x1000000, 0x780000,
+lk_text,   data, 0x61,    0x1780000, 4M,

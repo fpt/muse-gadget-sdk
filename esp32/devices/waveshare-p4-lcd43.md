@@ -87,14 +87,14 @@ phonemes, and neither `p4_tts` nor this SDK makes those from text. The component
 | Overlay | [`sdkconfig.muse-p4-tts-en`](sdkconfig.muse-p4-tts-en) | [`sdkconfig.muse-p4-tts-ja`](sdkconfig.muse-p4-tts-ja) |
 | Partition table | [`partitions_muse_p4_tts_en.csv`](../partitions_muse_p4_tts_en.csv) | [`partitions_muse_p4_tts_ja.csv`](../partitions_muse_p4_tts_ja.csv) |
 | Models in flash | 11.6 MB | 15.7 MB |
-| PSRAM, at most | 10.5 MB | 18.3 MB |
-| One long reply, measured on the board | 28.0 s of speech, made in 29.4 s | 28.8 s, made in 32.2 s |
-| Its first sound, after its text | 0.9 s | 4.0 s |
-| Its pauses waiting for speech, in all | 1.0 s | 3.1 s |
-| Internal RAM free, least seen | 15 KB, while connecting | 85 KB |
+| PSRAM, at most | 14.6 MB | 18.3 MB |
+| One long reply, measured on the board | 22.2 s of speech, made in 23.1 s | 28.8 s, made in 32.2 s |
+| Its first sound, after its text | 0.5 s | 4.0 s |
+| Its pauses waiting for speech, in all | 0.7 s | 3.1 s |
+| Internal RAM free, least seen | 12 KB, while connecting | 85 KB |
 
-The English reply was with `p4_tts` 0.1.3, whose English is the same as 0.2.0's; the Japanese one with 0.2.0,
-and the wake word on. A Japanese reply of 13.0 s, made in 12.5 s, had no pauses.
+The English reply was with `p4_tts` 0.2.2, the Japanese one with 0.2.0 and the wake word on. Another Japanese
+reply, of 13.0 s, made in 12.5 s, had no pauses.
 
 Speech needs both cores, which it shares with the display, Wi-Fi and audio: beside them it's made at about the
 speed it's played, and long replies pause between phrases while the next one is made, the more so in Japanese.
@@ -106,19 +106,16 @@ says why. An update over the air doesn't change the partition table, so switch t
 ### The voice's partitions
 
 `p4_tts` reads each language's models from two data partitions, which it finds by name. They're added to
-`partitions_muse.csv`'s; pairing, settings and installed apps keep their place in every table:
+`partitions_muse.csv`'s, above 16 MB, so what the board holds stays:
 
 | Language | Partition | Offset | Size | Holds |
 |---|---|---|---|---|
-| English | `lk_text` | `0xA30000` | 4 MB | Text to phonemes. Read in place, so it must lie in the first 16 MB |
 | English | `lk_7m` | `0x1000000` | 7.5 MB | The voice |
+| English | `lk_text` | `0x1780000` | 4 MB | Text to phonemes |
 | Japanese | `ch_tts` | `0x1000000` | 5 MB | The voices, yamato and mio |
 | Japanese | `ch_yomi` | `0x1500000` | 11 MB | Readings and accents |
 
-- **Japanese** only adds partitions, above 16 MB: what the board holds stays.
-- **English** puts `lk_text` where `files` was, so **the files saved on the board are lost**, on the way to
-  English and on the way back. `files` is then at `0xE30000`, with 1.8 MB, in place of `mg_queue`.
-- `lk_7m` and `ch_tts` share an address, so run `models` again after changing the language.
+- The languages share the same flash, so run `models` again after changing the language.
 - An unpair or a change of owner keeps the four partitions (`MUSE_KEEP_PARTITIONS` in
   `components/muse/muse_owner_keys.h`), and an update over the air doesn't touch them.
 
