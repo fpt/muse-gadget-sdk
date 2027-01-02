@@ -64,7 +64,7 @@ typedef void *TaskHandle_t;
 BaseType_t xTaskCreate(TaskFunction_t fn, const char *name, uint32_t stack, void *arg, UBaseType_t prio, TaskHandle_t *out);
 void vTaskDelete(TaskHandle_t task);
 """,
-    # What muse_p4_tts.c uses of fpt/p4_tts 0.2.2's p4_tts.h.
+    # What muse_p4_tts.c uses of fpt/p4_tts 0.2.3's p4_tts.h.
     "p4_tts.h": """#pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -87,7 +87,7 @@ void p4_tts_stats(p4_tts_stats_t *out);
 """,
 }
 
-# What fpt/p4_tts 0.2.2 needs: each partition's bytes (its README.md).
+# What fpt/p4_tts 0.2.3 needs: each partition's bytes (its README.md).
 MODELS = {"en": {"lk_text": 4158116, "lk_7m": 7406356}, "ja": {"ch_tts": 4869584, "ch_yomi": 10824720}}
 
 

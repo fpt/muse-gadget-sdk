@@ -17,6 +17,6 @@ dependencies:
   # doesn't fit fails to load, and gives its memory back. Pinned exact:
   # dependencies.lock isn't committed, and board.sh models runs its tool.
   fpt/p4_tts:
-    version: "==0.2.2"
+    version: "==0.2.3"
     rules:
       - if: "$CONFIG{MUSE_P4_TTS_DEP} == \"y\""
